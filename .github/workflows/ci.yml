@@ -1,0 +1,65 @@
+
+name: Embedded Linux CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+
+    runs-on: ubuntu-24.04
+
+    container:
+      image: debian:12
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install development tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git \
+            ca-certificates \
+            g++-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu \
+            qemu-user \
+            file
+
+      - name: Checkout source code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build Lab01 for ARM64
+        run: |
+          mkdir -p build/lab01
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall \
+            -Wextra \
+            -Werror \
+            -g \
+            labs/01_cpp_compilation/main.cpp \
+            -o build/lab01/app
+
+      - name: Verify ELF architecture
+        run: |
+          file build/lab01/app
+
+          aarch64-linux-gnu-readelf -h build/lab01/app \
+            | grep -E 'Machine:.*AArch64'
+
+      - name: Run application smoke test
+        run: |
+          timeout 15s qemu-aarch64 \
+            -L /usr/aarch64-linux-gnu \
+            build/lab01/app
