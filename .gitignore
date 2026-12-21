@@ -1,0 +1,19 @@
+# Build artifacts
+build/
+*.o
+*.elf
+*.exe
+app
+app_static
+
+# Virtual machine images
+*.raw
+*.img
+*.qcow2
+
+# Credentials
+.ssh/
+.env
+*.key
+*.pem
+id_ed25519*
