@@ -1,4 +1,3 @@
-
 name: Embedded Linux CI
 
 on:
@@ -24,12 +23,16 @@ jobs:
     steps:
       - name: Install development tools
         run: |
+          dpkg --add-architecture arm64
           apt-get update
+
           apt-get install -y --no-install-recommends \
             git \
             ca-certificates \
             g++-aarch64-linux-gnu \
             binutils-aarch64-linux-gnu \
+            libgpiod-dev:arm64 \
+            python3 \
             qemu-user \
             file
 
@@ -44,22 +47,57 @@ jobs:
 
           aarch64-linux-gnu-g++ \
             -std=c++17 \
-            -Wall \
-            -Wextra \
-            -Werror \
+            -Wall -Wextra -Werror \
             -g \
             labs/01_cpp_compilation/main.cpp \
             -o build/lab01/app
 
-      - name: Verify ELF architecture
+      - name: Verify Lab01 ELF architecture
         run: |
           file build/lab01/app
 
           aarch64-linux-gnu-readelf -h build/lab01/app \
             | grep -E 'Machine:.*AArch64'
 
-      - name: Run application smoke test
+      - name: Run Lab01 smoke test
         run: |
           timeout 15s qemu-aarch64 \
             -L /usr/aarch64-linux-gnu \
             build/lab01/app
+
+      - name: Build Lab02 GPIO applications
+        run: |
+          mkdir -p build/lab02
+
+          for source in labs/02_gpio/src/*.cpp; do
+
+            name=$(basename "$source" .cpp)
+
+            echo "Building $name"
+
+            aarch64-linux-gnu-g++ \
+              -std=c++17 \
+              -Wall -Wextra -Werror \
+              -g "$source" \
+              -o "build/lab02/$name" \
+              -L/usr/lib/aarch64-linux-gnu \
+              -lgpiodcxx
+
+          done
+
+      - name: Verify Lab02 ELF architecture
+        run: |
+          for app in build/lab02/*; do
+
+            file "$app"
+
+            aarch64-linux-gnu-readelf -h "$app" \
+              | grep -E 'Machine:.*AArch64'
+
+          done
+
+      - name: Check Python testing tools
+        run: |
+          python3 -m py_compile \
+            labs/02_gpio/tools/qmp_inspect.py \
+            labs/02_gpio/tools/gpio_signal.py

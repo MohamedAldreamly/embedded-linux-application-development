@@ -1,0 +1,17 @@
+F:\embedded-linux-application-development\labs\02_gpio>run.bat
+[1/3] Preparing remote directory...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+[2/3] Transferring source code...
+Enter passphrase for key 'C:/Users/Ayman Abu Kareem/.ssh/id_ed25519_nxp': 
+Enter passphrase for key 'C:/Users/Ayman Abu Kareem/.ssh/id_ed25519_nxp': 
+main.cpp                                                                                                 100%  654    11.0KB/s   00:00    
+[3/3] Building and running GPIO application...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+app: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=8295687e74d828a9240c3d1ea1b503c69fe2f8b1, for GNU/Linux 3.7.0, with debug_info, not stripped
+Chip name: gpiochip0[30200000.gpio] (32Lines)
+Chip name: gpiochip1[30210000.gpio] (32Lines)
+Chip name: gpiochip2[30220000.gpio] (32Lines)
+Chip name: gpiochip3[30230000.gpio] (32Lines)
+Chip name: gpiochip4[30240000.gpio] (32Lines)
+Total GPIO Lines: 160
+Connection to 127.0.0.1 closed.
