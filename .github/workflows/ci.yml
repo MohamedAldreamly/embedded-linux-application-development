@@ -96,13 +96,13 @@ jobs:
 
           done
 
-      - name: Check Python testing tools
+            - name: Check Python testing tools
         run: |
           python3 -m py_compile \
             labs/02_gpio/tools/qmp_inspect.py \
             labs/02_gpio/tools/gpio_signal.py
-      
-            - name: Build Lab03 I2C and Lab04 UART
+
+      - name: Build Lab03 I2C and Lab04 UART
         run: |
           mkdir -p build/lab03 build/lab04
 
@@ -127,4 +127,4 @@ jobs:
 
             aarch64-linux-gnu-readelf -h "$app" \
               | grep -E 'Machine:.*AArch64'
-          done      
+          done
