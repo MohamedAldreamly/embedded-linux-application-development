@@ -101,3 +101,30 @@ jobs:
           python3 -m py_compile \
             labs/02_gpio/tools/qmp_inspect.py \
             labs/02_gpio/tools/gpio_signal.py
+      
+            - name: Build Lab03 I2C and Lab04 UART
+        run: |
+          mkdir -p build/lab03 build/lab04
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g \
+            labs/03_i2c/main.cpp \
+            -o build/lab03/app
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g \
+            labs/04_uart/main.cpp \
+            -o build/lab04/app
+
+      - name: Verify Lab03 and Lab04 ELF architecture
+        run: |
+          for app in build/lab03/app build/lab04/app; do
+            file "$app"
+
+            aarch64-linux-gnu-readelf -h "$app" \
+              | grep -E 'Machine:.*AArch64'
+          done      
