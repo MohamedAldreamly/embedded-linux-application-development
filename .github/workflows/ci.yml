@@ -96,7 +96,7 @@ jobs:
 
           done
 
-            - name: Check Python testing tools
+      - name: Check Python testing tools
         run: |
           python3 -m py_compile \
             labs/02_gpio/tools/qmp_inspect.py \
