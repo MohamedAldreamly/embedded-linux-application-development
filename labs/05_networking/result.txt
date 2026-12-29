@@ -1,0 +1,61 @@
+F:\embedded-linux-application-development\labs\05_network
+[1/3] Preparing remote directories...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\
+[2/3] Transferring server.cpp...
+Enter passphrase for key 'C:/Users/Ayman Abu Kareem/.ssh/
+server.cpp                                               
+[3/3] Building and running server in tcp mode...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\
+
+TCP Server listening on 10.0.2.15:5000
+Client connected
+Client: 10.0.2.15:43718
+RX: Hello Server
+TX: Hello Client
+TCP test: PASS
+Connection to 127.0.0.1 closed.
+
+F:\embedded-linux-application-development\labs\05_networking>run.bat server udp
+[1/3] Preparing remote directories...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+[2/3] Transferring server.cpp...
+Enter passphrase for key 'C:/Users/Ayman Abu Kareem/.ssh/id_ed25519_nxp': 
+server.cpp                                                                          100% 7190     1.0MB/s   00:00    
+[3/3] Building and running server in udp mode...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+UDP Server listening on 10.0.2.15:5000
+Client: 10.0.2.15:33563
+RX: Hello Server
+TX: Hello Client
+UDP test: PASS
+Connection to 127.0.0.1 closed.
+
+F:\embedded-linux-application-development\labs\05_networking>run.bat client tcp
+[1/3] Preparing remote directories...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+[2/3] Transferring client.cpp...
+Enter passphrase for key 'C:/Users/Ayman Abu Kareem/.ssh/id_ed25519_nxp': 
+client.cpp                                                                          100% 6828    15.2KB/s   00:00    
+[3/3] Building and running client in tcp mode...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+TCP connected to 10.0.2.15:5000
+Local endpoint: 10.0.2.15:43718
+TX: Hello Server
+RX: Hello Client
+TCP test: PASS
+Connection to 127.0.0.1 closed.
+
+F:\embedded-linux-application-development\labs\05_networking>run.bat client udp
+[1/3] Preparing remote directories...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+[2/3] Transferring client.cpp...
+Enter passphrase for key 'C:/Users/Ayman Abu Kareem/.ssh/id_ed25519_nxp': 
+client.cpp                                                                          100% 6828   171.0KB/s   00:00    
+[3/3] Building and running client in udp mode...
+Enter passphrase for key 'C:\Users\Ayman Abu Kareem\.ssh\id_ed25519_nxp': 
+UDP destination: 10.0.2.15:5000
+TX: Hello Server
+RX: Hello Client
+UDP test: PASS
+Connection to 127.0.0.1 closed.
