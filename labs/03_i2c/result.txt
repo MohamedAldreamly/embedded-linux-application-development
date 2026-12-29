@@ -1,0 +1,37 @@
+[1/3] Preparing remote directories...
+[2/3] Transferring main.cpp...
+[3/3] Building and running main...
+build/main: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=985ad6bfdfc4efafe9de2a2e66b01bece1bd423c, for GNU/Linux 3.7.0, with debug_info, not stripped
+I2C Controller: /dev/i2c-0
+File descriptor: 3
+
+[Adapter capabilities]
+I2C                           Yes
+SMBus Quick Command           Yes
+SMBus Send Byte               Yes
+SMBus Receive Byte            Yes
+SMBus Write Byte              Yes
+SMBus Read Byte               Yes
+SMBus Write Word              Yes
+SMBus Read Word               Yes
+SMBus Process Call            Yes
+SMBus Block Write             Yes
+SMBus Block Read              Yes
+SMBus Block Process Call      No
+SMBus PEC                     Yes
+I2C Block Write               Yes
+I2C Block Read                Yes
+Functionality mask: 0xfff0009
+
+[EEPROM test]
+Slave address:  0x50
+Memory address: 0x10
+Before write:   0xAB
+Writing:        0xCD
+Basic read:     0xCD
+Combined read:  0xCD
+Basic test:     PASS
+Combined test:  PASS
+Expected for manual verification: 0xCD
+
+Result: PASS

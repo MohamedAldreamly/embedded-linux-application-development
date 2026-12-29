@@ -85,6 +85,23 @@ jobs:
 
           done
 
+      - name: Install development tools
+        run: |
+          dpkg --add-architecture arm64
+          apt-get update
+
+          apt-get install -y --no-install-recommends \
+            git \
+            ca-certificates \
+            g++-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu \
+            libgpiod-dev:arm64 \
+            libcurl4-openssl-dev:arm64 \
+            libmosquitto-dev:arm64 \
+            python3 \
+            qemu-user \
+            file    
+
       - name: Verify Lab02 ELF architecture
         run: |
           for app in build/lab02/*; do
@@ -101,3 +118,90 @@ jobs:
           python3 -m py_compile \
             labs/02_gpio/tools/qmp_inspect.py \
             labs/02_gpio/tools/gpio_signal.py
+
+      - name: Build Lab03 I2C and Lab04 UART
+        run: |
+          mkdir -p build/lab03 build/lab04
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g \
+            labs/03_i2c/main.cpp \
+            -o build/lab03/app
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g \
+            labs/04_uart/main.cpp \
+            -o build/lab04/app
+
+      - name: Verify Lab03 and Lab04 ELF architecture
+        run: |
+          for app in build/lab03/app build/lab04/app; do
+            file "$app"
+
+            aarch64-linux-gnu-readelf -h "$app" \
+              | grep -E 'Machine:.*AArch64'
+          done
+
+      - name: Build Lab05 TCP and UDP applications
+        run: |
+          mkdir -p build/lab05
+
+          for source in labs/05_networking/*.cpp; do
+
+            name=$(basename "$source" .cpp)
+
+            aarch64-linux-gnu-g++ \
+              -std=c++17 \
+              -Wall -Wextra -Werror \
+              -g "$source" \
+              -o "build/lab05/$name"
+
+          done
+
+      - name: Build Lab06 HTTP application
+        run: |
+          mkdir -p build/lab06
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g \
+            -isystem /usr/include/aarch64-linux-gnu \
+            labs/06_http/main.cpp \
+            -o build/lab06/app \
+            -L/usr/lib/aarch64-linux-gnu \
+            -Wl,-rpath-link,/usr/lib/aarch64-linux-gnu \
+            -lcurl
+
+      - name: Build Lab07 MQTT application
+        run: |
+          mkdir -p build/lab07
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g -pthread \
+            labs/07_mqtt/main.cpp \
+            -o build/lab07/app \
+            -L/usr/lib/aarch64-linux-gnu \
+            -Wl,-rpath-link,/usr/lib/aarch64-linux-gnu \
+            -lmosquitto
+
+      - name: Verify Lab05, Lab06 and Lab07 ELF architecture
+        run: |
+          for app in build/lab05/* build/lab06/app build/lab07/app; do
+
+            file "$app"
+
+            aarch64-linux-gnu-readelf -h "$app" \
+              | grep -E 'Machine:.*AArch64'
+
+          done
+
+      - name: Check HTTP Mock API
+        run: |
+          python3 -m py_compile labs/06_http/mock_api.py
