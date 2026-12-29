@@ -1,0 +1,441 @@
+================================================================
+            EMBEDDED LINUX APPLICATION DEVELOPMENT
+                  LAB 06 - HTTP COMMUNICATION
+================================================================
+
+Author          : Mohamed Aldreamly
+Target          : NXP i.MX8MP EVK (QEMU)
+Operating System: Debian 12 ARM64
+Language        : C++17
+HTTP Library    : libcurl 7.88.1
+HTTP Server     : Python Mock API
+Server Address  : 127.0.0.1:8080
+Date            : December 2026
+
+
+================================================================
+TEST 01 - ENVIRONMENT AND LIBRARY VERIFICATION
+================================================================
+
+Objective:
+Verify the availability of curl and libcurl development files
+on the Embedded Linux target.
+
+Command:
+
+$ curl --version
+
+Output:
+
+curl 7.88.1 (aarch64-unknown-linux-gnu)
+libcurl/7.88.1 OpenSSL/3.0.22
+
+Protocols:
+dict file ftp ftps gopher gophers http https imap imaps
+ldap ldaps mqtt pop3 pop3s rtsp scp sftp smb smbs
+smtp smtps telnet tftp
+
+Command:
+
+$ dpkg -l | grep libcurl
+
+Output:
+
+libcurl3-gnutls:arm64  7.88.1-10+deb12u15
+libcurl4:arm64         7.88.1-10+deb12u15
+python3-pycurl        7.45.2-3
+
+Initial development environment verification:
+
+$ pkg-config --modversion libcurl
+
+-bash: pkg-config: command not found
+
+Action:
+Prepare the required development tools and library headers.
+
+Final verification:
+
+$ pkg-config --modversion libcurl
+
+7.88.1
+
+$ pkg-config --cflags --libs libcurl
+
+-I/usr/include/aarch64-linux-gnu -lcurl
+
+Observations:
+- curl is available on the ARM64 target.
+- libcurl development files are available.
+- Compiler include flags are available.
+- Linker configuration is available through pkg-config.
+
+Result: PASS
+
+
+================================================================
+TEST 02 - AUTOMATED DEPLOYMENT
+================================================================
+
+Objective:
+Verify source transfer, compilation, and remote execution using
+the Windows automation script.
+
+Application structure:
+
+06_http/
+    main.cpp
+    mock_api.py
+    run.bat
+    README.md
+    result.txt
+
+Supported run modes:
+
+run.bat server
+run.bat get
+run.bat post
+
+Initial server deployment issue:
+
+> run.bat server
+
+[1/3] Preparing remote directories...
+[2/3] Transferring mock_api.py...
+
+mock_api.py                         100%    0    0.0KB/s
+
+[3/3] Running server...
+
+Connection to 127.0.0.1 closed.
+
+Observation:
+The transferred Python source file was empty.
+
+After preparing the server source:
+
+[2/3] Transferring mock_api.py...
+
+mock_api.py                         100%    864
+
+[3/3] Running server...
+
+Mock API listening on port 8080
+
+C++ application deployment:
+
+[1/3] Preparing remote directories...
+[2/3] Transferring main.cpp...
+
+main.cpp                            100%    3126
+
+[3/3] Running get...
+
+HTTP Status: 200
+
+Observations:
+- Remote directory preparation completed.
+- Source transfer completed.
+- The C++ application executed successfully on the target.
+- The Python server executed successfully.
+
+Result: PASS
+
+
+================================================================
+TEST 03 - HTTP SERVER STARTUP
+================================================================
+
+Objective:
+Verify that the Python Mock API starts and accepts incoming
+HTTP connections.
+
+Command:
+
+> run.bat server
+
+Output:
+
+Mock API listening on port 8080
+
+Server configuration:
+
+Address: 127.0.0.1
+Port   : 8080
+
+Supported endpoints:
+
+GET  /status
+POST /telemetry
+
+Observations:
+- The HTTP server started successfully.
+- The server remained active while waiting for requests.
+- Subsequent GET and POST requests reached the server.
+
+Result: PASS
+
+
+================================================================
+TEST 04 - HTTP GET REQUEST
+================================================================
+
+Objective:
+Verify data retrieval from an HTTP server using libcurl.
+
+Command:
+
+> run.bat get
+
+Request configuration:
+
+URL    : http://127.0.0.1:8080/status
+Method : GET
+Timeout: 5 seconds
+
+Client output:
+
+HTTP Status: 200
+Response: {"temperature": 25, "status": "online"}
+
+Connection to 127.0.0.1 closed.
+
+Server output:
+
+127.0.0.1 - - [29/Dec/2026 20:27:16]
+"GET /status HTTP/1.1" 200 -
+
+Exit status verification:
+
+> echo %errorlevel%
+
+0
+
+Expected behavior:
+- Client connects to the HTTP server.
+- Client sends an HTTP GET request.
+- Server returns the requested device status.
+- Write callback collects the response.
+- HTTP status code is retrieved and displayed.
+
+Observations:
+- HTTP connection succeeded.
+- GET request reached the expected endpoint.
+- Server returned HTTP 200 OK.
+- JSON response was received successfully.
+- Application returned exit code 0.
+
+Result: PASS
+
+
+================================================================
+TEST 05 - HTTP POST REQUEST AND JSON PAYLOAD
+================================================================
+
+Objective:
+Verify transmission of simulated sensor measurements from the
+C++ application to the HTTP server.
+
+Command:
+
+> run.bat post
+
+Request configuration:
+
+URL          : http://127.0.0.1:8080/telemetry
+Method       : POST
+Content-Type : application/json
+Timeout      : 5 seconds
+
+Request payload:
+
+{
+    "temperature": 28,
+    "humidity": 65
+}
+
+Client output:
+
+HTTP Status: 200
+Response: {"received": {"temperature": 28, "humidity": 65}}
+
+Connection to 127.0.0.1 closed.
+
+Server output:
+
+127.0.0.1 - - [29/Dec/2026 20:28:27]
+"POST /telemetry HTTP/1.1" 200 -
+
+Exit status verification:
+
+> echo %errorlevel%
+
+0
+
+Expected behavior:
+- Client configures the POST method.
+- Client prepares the JSON payload.
+- Content-Type header is set to application/json.
+- Server receives and parses the payload.
+- Server returns the received data in its response.
+
+Observations:
+- POST request completed successfully.
+- Temperature value was received correctly.
+- Humidity value was received correctly.
+- Server returned HTTP 200 OK.
+- Application returned exit code 0.
+
+Result: PASS
+
+
+================================================================
+TEST 06 - RESPONSE CALLBACK AND USERDATA
+================================================================
+
+Objective:
+Verify that incoming HTTP response data is stored in an
+application-controlled std::string.
+
+Callback registration:
+
+curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
+
+Userdata registration:
+
+curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+
+Callback implementation:
+
+size_t write_callback(char* data, size_t size,
+                      size_t nmemb, void* userdata)
+{
+    size_t bytes = size * nmemb;
+
+    auto* response = static_cast<std::string*>(userdata);
+    response->append(data, bytes);
+
+    return bytes;
+}
+
+Observed GET response:
+
+{"temperature": 25, "status": "online"}
+
+Observed POST response:
+
+{"received": {"temperature": 28, "humidity": 65}}
+
+Observations:
+- Incoming data was accessible through the response string.
+- The userdata pointer linked the callback to application storage.
+- Complete response bodies were displayed successfully.
+
+Note:
+The number of callback invocations and individual chunk sizes
+were not recorded during testing.
+
+Result: PASS
+
+
+================================================================
+TEST 07 - INVALID ENDPOINT AND SERVER ROUTING
+================================================================
+
+Objective:
+Verify server behavior when an unknown HTTP endpoint is requested.
+
+Temporary client URL:
+
+http://127.0.0.1:8080/invalid
+
+Command:
+
+> run.bat get
+
+Initial client output:
+
+HTTP Status: 200
+Response: {"temperature": 25, "status": "online"}
+
+Server output:
+
+127.0.0.1 - - [29/Dec/2026 20:31:09]
+"GET /invalid HTTP/1.1" 200 -
+
+Expected result:
+
+HTTP Status: 404
+
+Actual initial result:
+
+HTTP Status: 200
+
+Initial Result: FAIL
+
+Root cause:
+The Python GET handler did not validate the requested endpoint.
+
+Corrective action:
+
+if self.path != "/status":
+    self.send_error(404)
+    return
+
+The mock server was restarted and the request was repeated.
+
+Retest output:
+
+HTTP Status: 404
+
+Response: <!DOCTYPE HTML>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <title>Error response</title>
+    </head>
+    <body>
+        <h1>Error response</h1>
+        <p>Error code: 404</p>
+        <p>Message: Not Found.</p>
+        <p>Error code explanation:
+           404 - Nothing matches the given URI.</p>
+    </body>
+</html>
+
+Connection to 127.0.0.1 closed.
+
+Observations:
+- The server detected the invalid endpoint.
+- The server returned HTTP 404 Not Found.
+- The client received the HTTP error response.
+- Server routing validation worked after modification.
+- Python send_error() generated an HTML response body.
+
+Final Result: PASS
+
+
+================================================================
+TEST 08 - HTTP ERROR HANDLING
+================================================================
+
+Objective:
+Verify the distinction between HTTP transport success and
+HTTP application-level failure.
+
+Test endpoint:
+
+http://127.0.0.1:8080/invalid
+
+Observed output:
+
+HTTP Status: 404
+Response: HTML error document
+
+Transport behavior:
+The HTTP response was received successfully.
+
+Application-level behavior:
+The requested resource was not found.
+
+Identified issue
