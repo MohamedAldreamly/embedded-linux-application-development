@@ -1,0 +1,907 @@
+================================================================
+            EMBEDDED LINUX APPLICATION DEVELOPMENT
+                  LAB 07 - MQTT COMMUNICATION
+================================================================
+
+Author          : Mohamed Aldreamly
+Target          : NXP i.MX8MP EVK (QEMU)
+Operating System: Debian 12 ARM64
+Language        : C++17
+Library         : libmosquitto
+Broker          : Eclipse Mosquitto
+Protocol        : MQTT 3.1.1
+Date            : December 2026
+
+================================================================
+TEST 01 - ENVIRONMENT AND BROKER VERIFICATION
+================================================================
+
+Objective:
+Verify the installation of Mosquitto and its development library,
+and confirm that the MQTT broker is running.
+
+Initial verification:
+
+$ command -v mosquitto mosquitto_pub mosquitto_sub
+
+No output returned.
+
+$ pkg-config --modversion libmosquitto
+
+Package 'libmosquitto', required by 'virtual:world', not found
+
+Action:
+Install Mosquitto, MQTT command-line clients, and libmosquitto
+development files.
+
+Library verification:
+
+$ pkg-config --cflags --libs libmosquitto
+
+-lmosquitto
+
+Broker service verification:
+
+$ sudo systemctl status mosquitto --no-pager
+
+mosquitto.service - Mosquitto MQTT Broker
+Loaded: loaded (/lib/systemd/system/mosquitto.service; enabled)
+Active: active (running)
+Main PID: 1072 (mosquitto)
+
+Network listener verification:
+
+$ sudo ss -lntp | grep 1883
+
+LISTEN 0 100 127.0.0.1:1883 0.0.0.0:*
+LISTEN 0 100     [::1]:1883    [::]:*
+
+Observations:
+- Mosquitto service is running.
+- libmosquitto is available for linking.
+- The broker listens on TCP port 1883.
+- The broker is accessible through the loopback interface.
+
+Result: PASS
+
+
+================================================================
+TEST 02 - MQTT CLI PUBLISHER AND SUBSCRIBER
+================================================================
+
+Objective:
+Verify basic MQTT communication using command-line clients and
+observe MQTT protocol packets.
+
+Subscriber command:
+
+$ mosquitto_sub -h 127.0.0.1 -p 1883 \
+  -t "lab/temperature" -q 1 -i subscriber01 -V mqttv311 -v -d
+
+Subscriber output:
+
+Client subscriber01 sending CONNECT
+Client subscriber01 received CONNACK (0)
+Client subscriber01 sending SUBSCRIBE
+    (Mid: 1, Topic: lab/temperature, QoS: 1, Options: 0x00)
+Client subscriber01 received SUBACK
+Subscribed (mid: 1): 1
+
+Publisher command:
+
+$ mosquitto_pub -h 127.0.0.1 -p 1883 \
+  -t "lab/temperature" -q 1 -i publisher01 \
+  -V mqttv311 -m "28.5" -d
+
+Publisher output:
+
+Client publisher01 sending CONNECT
+Client publisher01 received CONNACK (0)
+Client publisher01 sending PUBLISH
+    (d0, q1, r0, m1, 'lab/temperature', ... (4 bytes))
+Client publisher01 received PUBACK (Mid: 1, RC:0)
+Client publisher01 sending DISCONNECT
+
+Subscriber output:
+
+Client subscriber01 received PUBLISH
+    (d0, q1, r0, m1, 'lab/temperature', ... (4 bytes))
+Client subscriber01 sending PUBACK (m1, rc0)
+
+lab/temperature 28.5
+
+Observations:
+- Both clients connected successfully.
+- Subscription was granted at QoS 1.
+- Publisher received PUBACK from the broker.
+- Subscriber received the correct payload.
+- Subscriber acknowledged the incoming publication.
+
+Result: PASS
+
+
+================================================================
+TEST 03 - MQTT KEEP ALIVE
+================================================================
+
+Objective:
+Observe MQTT connection maintenance during idle communication.
+
+Subscriber output:
+
+Client subscriber01 sending PINGREQ
+Client subscriber01 received PINGRESP
+Client subscriber01 sending PINGREQ
+Client subscriber01 received PINGRESP
+
+Observations:
+- The client maintains its connection during idle periods.
+- The broker responds to MQTT keep-alive requests.
+- The MQTT CLI handles keep-alive packets automatically.
+
+Result: PASS
+
+
+================================================================
+TEST 04 - AUTOMATED DEPLOYMENT AND BUILD
+================================================================
+
+Objective:
+Transfer, compile, link, and execute the C++ MQTT application
+on the ARM64 target through the Windows automation script.
+
+Command:
+
+> run.bat sub
+
+Initial issue:
+
+[1/3] Preparing remote directories...
+
+The SSH connection failed during banner exchange.
+
+Diagnostic command:
+
+> ssh -v -o ConnectTimeout=10 -i "%USERPROFILE%\.ssh\id_ed25519_nxp" -p 2222 debian@127.0.0.1 "echo SSH_OK"
+
+Diagnostic output:
+
+Connecting to 127.0.0.1 [127.0.0.1] port 2222.
+Connection established.
+Local version string SSH-2.0-OpenSSH_for_Windows_9.5
+
+Connection timed out during banner exchange
+Connection to 127.0.0.1 port 2222 timed out
+
+Observation:
+The TCP connection was established, but the SSH protocol
+handshake did not complete.
+
+The SSH connection subsequently became operational.
+
+Second issue:
+
+[3/3] Building and running sub...
+
+Usage: ./build/app-sub pub|sub|both
+Connection to 127.0.0.1 closed.
+
+Cause:
+The execution command did not pass the selected application mode.
+
+Original execution:
+
+./build/app-%MODE%
+
+Corrected execution:
+
+./build/app-%MODE% %MODE%
+
+Build configuration:
+
+-std=c++17
+-Wall
+-Wextra
+-Werror
+-g
+-pthread
+$(pkg-config --cflags --libs libmosquitto)
+
+Successful execution:
+
+[1/3] Preparing remote directories...
+[2/3] Transferring main.cpp...
+main.cpp                         100% 7825
+[3/3] Building and running sub...
+
+Connected to MQTT Broker
+Subscribed: MID=1, QoS=1
+
+Observations:
+- Source transfer completed successfully.
+- Native ARM64 compilation completed successfully.
+- Application linked against libmosquitto.
+- Command-line mode selection worked correctly.
+
+Result: PASS
+
+
+================================================================
+TEST 05 - C++ PUBLISHER AND SUBSCRIBER MODES
+================================================================
+
+Objective:
+Verify application-to-application communication using two
+instances of the same C++ MQTT application.
+
+Terminal 1:
+
+> run.bat sub
+
+Output:
+
+Connected to MQTT Broker
+Subscribed: MID=1, QoS=1
+
+Terminal 2:
+
+> run.bat pub
+
+Output:
+
+Connected to MQTT Broker
+PUBACK received: MID=1
+Disconnected normally
+Connection to 127.0.0.1 closed.
+
+Subscriber output:
+
+Received [lab/temperature]: 28.5, QoS=1, Retain=0
+
+Expected behavior:
+- Publisher connects to the broker.
+- Subscriber subscribes to lab/temperature.
+- Publisher sends one temperature measurement.
+- Broker acknowledges the publication.
+- Subscriber receives and displays the measurement.
+- Publisher disconnects normally.
+
+Observations:
+- on_connect() executed successfully.
+- on_subscribe() executed successfully.
+- on_publish() processed the publication acknowledgment.
+- on_message() processed the received payload.
+- Publisher mode terminated after acknowledgment.
+
+Result: PASS
+
+
+================================================================
+TEST 06 - COMBINED PUBLISHER AND SUBSCRIBER MODE
+================================================================
+
+Objective:
+Verify simultaneous publishing and subscribing using a single
+MQTT client with a separate network thread.
+
+Command:
+
+> run.bat both
+
+Output:
+
+Connected to MQTT Broker
+Subscribed: MID=1, QoS=1
+PUBACK received: MID=2
+PUBACK received: MID=3
+PUBACK received: MID=4
+PUBACK received: MID=5
+PUBACK received: MID=6
+PUBACK received: MID=7
+PUBACK received: MID=8
+
+Observations:
+- Client subscribed to lab/command successfully.
+- Temperature measurements were published periodically.
+- The broker acknowledged each publication.
+- The application remained operational.
+
+Result: PASS
+
+
+================================================================
+TEST 07 - BIDIRECTIONAL COMMUNICATION
+================================================================
+
+Objective:
+Verify that the combined MQTT client can receive commands
+while continuously publishing sensor measurements.
+
+Combined application:
+
+> run.bat both
+
+Monitoring application:
+
+> run.bat sub
+
+External publisher command on Debian:
+
+$ mosquitto_pub -h 127.0.0.1 \
+  -t lab/command -q 1 -m "start"
+
+Combined application output:
+
+Connected to MQTT Broker
+Subscribed: MID=1, QoS=1
+
+PUBACK received: MID=2
+PUBACK received: MID=3
+PUBACK received: MID=4
+
+... periodic publication acknowledgments ...
+
+PUBACK received: MID=42
+PUBACK received: MID=43
+PUBACK received: MID=44
+
+Received [lab/command]: start, QoS=1, Retain=0
+
+PUBACK received: MID=45
+PUBACK received: MID=46
+
+Monitoring subscriber output:
+
+Received [lab/temperature]: 28.5, QoS=1, Retain=0
+Received [lab/temperature]: 28.5, QoS=1, Retain=0
+Received [lab/temperature]: 28.5, QoS=1, Retain=0
+
+... periodic temperature measurements continued ...
+
+Observations:
+- Telemetry publishing continued during command reception.
+- Incoming messages were processed by on_message().
+- Outgoing publications were confirmed by on_publish().
+- Publishing did not stop after receiving a command.
+- Main thread and MQTT network thread operated concurrently.
+
+Note:
+The received command is displayed but does not trigger a physical
+control action in this lab.
+
+Result: PASS
+
+
+================================================================
+TEST 08 - GRACEFUL SHUTDOWN
+================================================================
+
+Objective:
+Verify safe application termination using SIGINT and coordinated
+resource cleanup.
+
+Application:
+
+> run.bat both
+
+Action:
+
+Ctrl + C
+
+Output:
+
+PUBACK received: MID=95
+PUBACK received: MID=96
+PUBACK received: MID=97
+PUBACK received: MID=98
+
+^CDisconnected normally
+Connection to 127.0.0.1 closed.
+
+Exit status verification:
+
+> echo %errorlevel%
+
+0
+
+Shutdown design:
+
+1. SIGINT invokes handle_signal().
+2. stop_requested is set to true.
+3. The main loop terminates.
+4. Pending publication status is checked.
+5. mosquitto_disconnect() is called.
+6. mosquitto_loop_stop() is called.
+7. mosquitto_destroy() releases the client.
+8. mosquitto_lib_cleanup() releases library resources.
+
+Observations:
+- The application reported normal disconnection.
+- The remote application terminated normally.
+- The Windows automation script returned exit code 0.
+
+Result: PASS
+
+
+================================================================
+TEST 09 - CONNECTION LOSS AND AUTOMATIC RECONNECTION
+================================================================
+
+Objective:
+Verify automatic connection recovery when the MQTT broker
+becomes temporarily unavailable.
+
+Application:
+
+> run.bat both
+
+Initial output:
+
+Connected to MQTT Broker
+Subscribed: MID=1, QoS=1
+PUBACK received: MID=2
+PUBACK received: MID=3
+PUBACK received: MID=4
+PUBACK received: MID=5
+PUBACK received: MID=6
+PUBACK received: MID=7
+PUBACK received: MID=8
+
+Broker interruption:
+
+$ sudo systemctl stop mosquitto
+
+Application output:
+
+Connection lost: 7; network loop can reconnect
+
+Broker recovery:
+
+$ sudo systemctl start mosquitto
+
+Application output:
+
+Connected to MQTT Broker
+Subscribed: MID=10, QoS=1
+PUBACK received: MID=9
+PUBACK received: MID=11
+PUBACK received: MID=12
+
+Observations:
+- Connection loss was detected.
+- on_disconnect() cleared application readiness.
+- The MQTT network loop recovered the connection.
+- A successful reconnection triggered on_connect().
+- Subscription was restored automatically.
+- Publication acknowledgment MID=9 arrived after reconnection.
+- Periodic publishing resumed without restarting the application.
+
+Note:
+The acknowledgment confirms completion of an outstanding
+publication. Packet retransmission was not independently verified.
+
+Result: PASS
+
+
+================================================================
+TEST 10 - RETAINED MESSAGE DELIVERY
+================================================================
+
+Objective:
+Verify that the broker stores a retained publication and delivers
+it to a subscriber that connects after the original publisher.
+
+Step 1 - Publish retained message:
+
+$ mosquitto_pub -h 127.0.0.1 \
+  -t lab/test/retain -q 1 -r -m "28.5"
+
+Step 2 - Connect a new subscriber:
+
+$ mosquitto_sub -h 127.0.0.1 \
+  -t lab/test/retain -q 1 -v -d -C 1
+
+Output:
+
+Client (null) sending CONNECT
+Client (null) received CONNACK (0)
+Client (null) sending SUBSCRIBE
+    (Mid: 1, Topic: lab/test/retain, QoS: 1, Options: 0x00)
+
+Client (null) received SUBACK
+Subscribed (mid: 1): 1
+
+Client (null) received PUBLISH
+    (d0, q1, r1, m1, 'lab/test/retain', ... (4 bytes))
+
+Client (null) sending PUBACK (m1, rc0)
+
+lab/test/retain 28.5
+
+Client (null) sending DISCONNECT
+
+Step 3 - Clear the retained message:
+
+$ mosquitto_pub -h 127.0.0.1 \
+  -t lab/test/retain -q 1 -r -n
+
+Observations:
+- Subscriber connected after the original publication.
+- Retained payload was delivered immediately.
+- The received packet contained Retain=1.
+- An empty retained publication was sent to clear the topic.
+
+Note:
+Retained message deletion was requested successfully but was
+not independently verified using another subscriber.
+
+Implementation:
+Mosquitto CLI.
+
+Result: PASS (Retained message delivery)
+
+
+================================================================
+TEST 11 - LAST WILL AND TESTAMENT (LWT)
+================================================================
+
+Objective:
+Verify that the broker publishes a predefined Will message when
+a client terminates unexpectedly without sending DISCONNECT.
+
+Terminal 1 - Monitor device status:
+
+$ mosquitto_sub -h 127.0.0.1 \
+  -t lab/device/status -q 1 -v -d
+
+Output:
+
+Client (null) sending CONNECT
+Client (null) received CONNACK (0)
+Client (null) sending SUBSCRIBE
+    (Mid: 1, Topic: lab/device/status, QoS: 1, Options: 0x00)
+Client (null) received SUBACK
+Subscribed (mid: 1): 1
+
+Terminal 2 - Simulated device with LWT:
+
+$ mosquitto_sub -h 127.0.0.1 \
+  -i device01 \
+  -t lab/device/command \
+  --will-topic lab/device/status \
+  --will-payload offline \
+  --will-qos 1 \
+  --will-retain \
+  -d
+
+Output:
+
+Client device01 sending CONNECT
+Client device01 received CONNACK (0)
+Client device01 sending SUBSCRIBE
+    (Mid: 1, Topic: lab/device/command, QoS: 0, Options: 0x00)
+Client device01 received SUBACK
+Subscribed (mid: 1): 0
+
+Client device01 sending PINGREQ
+Client device01 received PINGRESP
+Client device01 sending PINGREQ
+Client device01 received PINGRESP
+
+Terminal 3 - Locate the simulated device process:
+
+$ pgrep -af 'mosquitto_sub.*device01'
+
+896 mosquitto_sub -h 127.0.0.1 -i device01
+    -t lab/device/command --will-topic lab/device/status
+    --will-payload offline --will-qos 1 --will-retain -d
+
+Initial termination attempts:
+
+$ kill -9 PID
+
+-bash: kill: PID: arguments must be process or job IDs
+
+$ kill -9 1542
+
+-bash: kill: (1542) - No such process
+
+Correct termination command:
+
+$ kill -9 896
+
+Simulated device output:
+
+Killed
+
+Monitoring subscriber output:
+
+Client (null) received PUBLISH
+    (d0, q1, r0, m1, 'lab/device/status', ... (7 bytes))
+
+Client (null) sending PUBACK (m1, rc0)
+
+lab/device/status offline
+
+Observations:
+- The device registered its Will during connection.
+- The device was terminated using SIGKILL.
+- No MQTT DISCONNECT packet was sent by the terminated client.
+- The broker detected the abnormal connection termination.
+- The broker published the predefined offline message.
+- The monitoring subscriber received the message at QoS 1.
+
+Note:
+Retain=0 is expected for delivery to an already subscribed
+client. Retained delivery to a subsequent subscriber was not tested.
+
+Implementation:
+Mosquitto CLI.
+
+Result: PASS
+
+
+================================================================
+TEST 12 - WINDOWS MQTT CLIENT VERIFICATION
+================================================================
+
+Objective:
+Verify the availability of MQTT command-line clients on Windows.
+
+Commands:
+
+> where mosquitto_pub
+
+C:\Program Files\Mosquitto\mosquitto_pub.exe
+
+> where mosquitto_sub
+
+C:\Program Files\Mosquitto\mosquitto_sub.exe
+
+Observations:
+- Windows MQTT publisher is installed.
+- Windows MQTT subscriber is installed.
+- Both commands are accessible through PATH.
+
+Result: PASS
+
+
+================================================================
+TEST 13 - SSH PORT FORWARDING
+================================================================
+
+Objective:
+Establish an MQTT connection from Windows to the Mosquitto broker
+running inside QEMU without exposing the broker directly.
+
+SSH tunnel command:
+
+> ssh -N -L 127.0.0.1:18883:127.0.0.1:1883 -i "%USERPROFILE%\.ssh\id_ed25519_nxp" -p 2222 debian@127.0.0.1
+
+Connection architecture:
+
+Windows MQTT Client
+127.0.0.1:18883
+        |
+        | SSH Local Port Forwarding
+        | Port 2222
+        |
+QEMU Mosquitto Broker
+127.0.0.1:1883
+
+Windows subscriber:
+
+> mosquitto_sub -h 127.0.0.1 -p 18883 \
+  -t lab/temperature -q 1 -v -d
+
+Output:
+
+Client null sending CONNECT
+Client (null) received CONNACK (0)
+
+Client null sending SUBSCRIBE
+    (Mid: 1, Topic: lab/temperature, QoS: 1, Options: 0x00)
+
+Client null received SUBACK
+Subscribed (mid: 1): 1
+
+Client null sending PINGREQ
+Client null received PINGRESP
+
+Observations:
+- Windows established a connection to the remote MQTT broker.
+- MQTT subscription completed successfully.
+- Keep-alive packets passed through the SSH tunnel.
+- The broker remained bound to its loopback interface.
+
+Note:
+The SSH tunnel provides encrypted transport.
+Native MQTT TLS was not configured or tested.
+
+Result: PASS
+
+
+================================================================
+TEST 14 - QEMU TO WINDOWS TELEMETRY
+================================================================
+
+Objective:
+Verify that the embedded C++ application can publish telemetry
+to an MQTT subscriber running on Windows.
+
+Embedded application:
+
+> run.bat both
+
+Windows subscriber:
+
+> mosquitto_sub -h 127.0.0.1 -p 18883 \
+  -t lab/temperature -q 1 -v -d
+
+Windows output:
+
+Client null received PUBLISH
+    (d0, q1, r0, m1, 'lab/temperature', ... (4 bytes))
+Client null sending PUBACK (m1, rc0)
+lab/temperature 28.5
+
+Client null received PUBLISH
+    (d0, q1, r0, m2, 'lab/temperature', ... (4 bytes))
+Client null sending PUBACK (m2, rc0)
+lab/temperature 28.5
+
+Client null received PUBLISH
+    (d0, q1, r0, m3, 'lab/temperature', ... (4 bytes))
+Client null sending PUBACK (m3, rc0)
+lab/temperature 28.5
+
+... repeated publications and acknowledgments ...
+
+Client null received PUBLISH
+    (d0, q1, r0, m9, 'lab/temperature', ... (4 bytes))
+Client null sending PUBACK (m9, rc0)
+lab/temperature 28.5
+
+Observations:
+- Windows received the simulated sensor measurements.
+- All displayed measurements contained the expected payload.
+- QoS 1 acknowledgments were exchanged successfully.
+- Periodic telemetry reached an external MQTT client.
+
+Result: PASS
+
+
+================================================================
+TEST 15 - WINDOWS TO QEMU COMMAND DELIVERY
+================================================================
+
+Objective:
+Verify remote command delivery from Windows to the embedded
+C++ MQTT application.
+
+Windows publisher:
+
+> mosquitto_pub -h 127.0.0.1 -p 18883 \
+  -t lab/command -q 1 -m "start" -d
+
+Windows output:
+
+Client null sending CONNECT
+Client (null) received CONNACK (0)
+
+Client null sending PUBLISH
+    (d0, q1, r0, m1, 'lab/command', ... (5 bytes))
+
+Client null received PUBACK (Mid: 1, RC:0)
+Client null sending DISCONNECT
+
+Embedded application output:
+
+Connected to MQTT Broker
+Subscribed: MID=1, QoS=1
+PUBACK received: MID=2
+PUBACK received: MID=3
+PUBACK received: MID=4
+
+Received [lab/command]: start, QoS=1, Retain=0
+
+PUBACK received: MID=5
+PUBACK received: MID=6
+PUBACK received: MID=7
+PUBACK received: MID=8
+PUBACK received: MID=9
+PUBACK received: MID=10
+
+Observations:
+- Windows successfully published a remote command.
+- The embedded application received the correct payload.
+- Incoming command QoS was 1.
+- Telemetry publishing continued after command reception.
+- Bidirectional communication was successfully demonstrated.
+
+Result: PASS
+
+
+================================================================
+FINAL TEST SUMMARY
+================================================================
+
+01. Environment and Broker Verification     PASS
+02. MQTT CLI Publisher and Subscriber       PASS
+03. MQTT Keep Alive                        PASS
+04. Automated Deployment and Build         PASS
+05. C++ Publisher and Subscriber Modes     PASS
+06. Combined Publisher and Subscriber      PASS
+07. Bidirectional Communication            PASS
+08. Graceful Shutdown                      PASS
+09. Automatic Reconnection                 PASS
+10. Retained Message Delivery              PASS
+11. Last Will and Testament                PASS
+12. Windows MQTT Client Verification       PASS
+13. SSH Port Forwarding                    PASS
+14. QEMU to Windows Telemetry               PASS
+15. Windows to QEMU Command Delivery        PASS
+
+Total Test Cases : 15
+Passed           : 15
+Failed           : 0
+
+Initial setup issues were resolved before final validation.
+
+
+================================================================
+IMPLEMENTATION SCOPE
+================================================================
+
+Implemented in the C++ application:
+
+- MQTT 3.1.1 communication
+- Publisher mode
+- Subscriber mode
+- Combined mode
+- QoS 1 publication
+- Periodic telemetry
+- Asynchronous MQTT network thread
+- Callback-based event processing
+- Atomic shared state
+- Signal-based graceful shutdown
+- Automatic reconnection
+- Automatic resubscription
+- Remote communication through SSH forwarding
+
+Verified separately using Mosquitto CLI:
+
+- Retained message delivery
+- Last Will and Testament
+- MQTT packet exchange
+- MQTT keep-alive packets
+
+Deferred to future projects:
+
+- MQTT TLS
+- Authentication and authorization
+- Persistent sessions
+- JSON payload serialization
+- Application-level command execution
+- C++ integration of retained messages and LWT
+- Advanced failure recovery and production reliability testing
+
+
+================================================================
+CONCLUSION
+================================================================
+
+The MQTT communication application was successfully compiled,
+deployed, and tested on an ARM64 Embedded Linux target.
+
+Publisher, subscriber, and combined operation were validated.
+
+Automatic reconnection, graceful shutdown, and bidirectional
+communication between Windows and QEMU were demonstrated.
+
+All 15 defined functional test cases passed within the scope
+of this laboratory.
+
+Final Lab Status: COMPLETED
+
+================================================================
