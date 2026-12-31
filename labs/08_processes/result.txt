@@ -1,0 +1,721 @@
+================================================================
+           EMBEDDED LINUX APPLICATION DEVELOPMENT
+              LAB 08 - LINUX PROCESS MANAGEMENT
+================================================================
+
+Author          : Mohamed Aldreamly
+Target          : NXP i.MX8MP EVK class (QEMU)
+Operating system: Debian 12 ARM64
+Language        : C++17
+Host            : Windows
+Deployment      : SCP/SSH via localhost port 2222
+
+EVIDENCE POLICY
+---------------
+Observed PASS: captured output demonstrates the tested behavior.
+Reported: the author reported completion/success; no complete
+          runtime transcript was supplied.
+Expected: illustrative output from the intended implementation;
+          it is NOT an actual execution record.
+
+Repeated SSH passphrase prompts, transfer rates and unrelated
+terminal control characters are omitted for readability.
+Process IDs below are actual where labeled OBSERVED and
+illustrative where labeled EXPECTED. Different runs may have
+different PIDs.
+
+
+================================================================
+TEST 01 - PROCESS DISCOVERY AND DIAGNOSTICS
+================================================================
+
+Objective:
+Inspect Linux processes, relationships, and execution states
+before implementing process-management APIs.
+
+Commands executed (author-reported):
+
+$ ps -eo pid,ppid,stat,comm --sort=pid | head -25
+$ echo $$
+$ ps -p "$$" -o pid,ppid,stat,comm
+$ cat /proc/$$/status
+$ ps -p 1 -o pid,ppid,stat,comm
+
+The author reported that the commands were executed and the
+essential results were understood. Full output from this
+initial discovery sequence was not supplied.
+
+Expected observations:
+- PID identifies a process.
+- PPID identifies its parent.
+- STAT describes its state.
+- /proc/PID/status exposes detailed kernel process information.
+- PID 1 identifies the init process (systemd on this target).
+
+Status: COMPLETED (USER REPORT; initial transcript unavailable)
+
+
+================================================================
+TEST 02 - PROCESS IDENTIFICATION (getpid/getppid)
+================================================================
+
+Objective:
+Compare application process identity with Linux ps and procfs.
+
+Mode:
+> run.bat info
+
+INITIAL DEPLOYMENT ISSUE (OBSERVED)
+
+[1/3] Preparing remote directories...
+[2/3] Transferring main.cpp...
+main.cpp                              100%    0    0.0KB/s
+[3/3] Building and running...
+/usr/bin/ld: /usr/lib/gcc/aarch64-linux-gnu/12/../../../aarch64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1c): undefined reference to `main'
+/usr/bin/ld: (.text+0x20): undefined reference to `main'
+collect2: error: ld returned 1 exit status
+Connection to 127.0.0.1 closed.
+
+Diagnosis:
+SCP transferred a zero-byte source file. The linker could not
+find main(). Save/check main.cpp and repeat the deployment.
+This was a source-file issue, not an SSH or ARM64 linker failure.
+
+SUBSEQUENT PROCESS INSPECTION (OBSERVED)
+
+$ cat /proc/746/status
+
+Name:   app
+Umask:  0022
+State:  S (sleeping)
+Tgid:   746
+Pid:    746
+PPid:   745
+TracerPid: 0
+Uid:    1000    1000    1000    1000
+Gid:    1000    1000    1000    1000
+FDSize: 64
+NStgid: 746
+NSpid:  746
+NSpgid: 746
+NSsid:  746
+VmPeak:     5188 kB
+VmSize:     5188 kB
+VmHWM:      1616 kB
+VmRSS:      1616 kB
+RssAnon:     168 kB
+RssFile:    1448 kB
+RssShmem:      0 kB
+VmData:      260 kB
+VmStk:       132 kB
+VmExe:         8 kB
+VmLib:      4372 kB
+VmPTE:        48 kB
+VmSwap:        0 kB
+Threads:       1
+Cpus_allowed:  f
+Cpus_allowed_list: 0-3
+voluntary_ctxt_switches:     2
+nonvoluntary_ctxt_switches:  1
+
+Selected fields reproduced; remaining status fields omitted.
+
+$ ps -p "746" -o pid,ppid,stat,comm
+
+    PID    PPID STAT COMMAND
+    746     745 Ss+  app
+
+Expected application output for this PID snapshot (not captured):
+
+Process ID: 746
+Parent Process ID: 745
+Press Enter to exit...
+
+Additional observed SSH process inspection (separate snapshot):
+
+$ cat /proc/798/status
+
+Name:   sshd
+State:  S (sleeping)
+Tgid:   798
+Pid:    798
+PPid:   790
+Uid:    1000    1000    1000    1000
+Gid:    1000    1000    1000    1000
+VmSize:    19472 kB
+VmRSS:      6648 kB
+RssAnon:    1804 kB
+RssFile:    4844 kB
+VmSwap:        0 kB
+Threads:       1
+Cpus_allowed_list: 0-3
+voluntary_ctxt_switches:     5
+nonvoluntary_ctxt_switches:  2
+
+Note:
+PID 798 is a separate observed SSH process and is not asserted
+to be the parent of app PID 746.
+
+Observations:
+- The application existed as a Linux process.
+- ps and procfs agreed on PID and PPID.
+- The process was sleeping, consistent with waiting for input.
+- Virtual memory and RSS were different measurements.
+- One thread was recorded; CPU affinity allowed CPUs 0-3.
+- The SSH diagnosis illustrated the process hierarchy.
+
+Status: PASS (OBSERVED PROCESS INSPECTION)
+Exact application stdout and final exit code were not captured.
+
+
+================================================================
+TEST 03 - PARENT AND CHILD CREATION USING fork()
+================================================================
+
+Objective:
+Demonstrate that fork creates a second process with a unique PID
+and that the child PPID matches the parent PID.
+
+Command:
+> run.bat fork
+
+OBSERVED (Windows terminal)
+
+[3/3] Building and running...
+Before fork: PID=846
+Parent: PID=846, Child PID=852
+Child: PID=852, PPID=846
+Press Enter to terminate child...
+
+OBSERVED (Debian terminal)
+
+$ ps -C app -o pid,ppid,stat,comm,args
+    PID    PPID STAT COMMAND         COMMAND
+    846     845 Ss+  app             ./build/app fork
+    852     846 S+   app             ./build/app fork
+
+After pressing Enter:
+
+Child process terminated
+Connection to 127.0.0.1 closed.
+
+Observations:
+- Both processes executed the same application.
+- Child PID 852 was distinct from parent PID 846.
+- Child PPID 846 matched the parent's PID.
+- Both were sleeping during their respective waits.
+- Parent reported termination of the child after input.
+
+Expected follow-up checks:
+> echo %errorlevel%
+0
+
+$ ps -C app -o pid,ppid,stat,comm
+(No entries for the completed experiment.)
+
+The author acknowledged completion; exact follow-up output was
+not supplied.
+
+Status: PASS (OBSERVED CREATION AND TERMINATION)
+
+
+================================================================
+TEST 04 - MEMORY ISOLATION / COPY-ON-WRITE BEHAVIOR
+================================================================
+
+Objective:
+Show that modifying an ordinary variable in the child does not
+change the parent's independent value, even with the same
+virtual address.
+
+Command:
+> run.bat memory
+
+OBSERVED
+
+[3/3] Building and running...
+Before fork: value=100, Address=0xffffc3be7764
+Child: value=200, Address=0xffffc3be7764
+Parent: value=100, Address=0xffffc3be7764
+Connection to 127.0.0.1 closed.
+
+Observations:
+- Both processes displayed the same virtual address.
+- The child's value changed from 100 to 200.
+- The parent's value remained 100 after the child finished.
+- The result demonstrates ordinary private-memory isolation.
+- Physical page sharing/separation was not measured directly.
+
+Status: PASS (OBSERVED)
+
+
+================================================================
+TEST 05 - FILE DESCRIPTOR INHERITANCE AND SHARED OFFSET
+================================================================
+
+Objective:
+Verify that descriptors inherited through fork reference the
+same open file description and share its read/write offset.
+
+INITIAL SCRIPT ISSUE (OBSERVED)
+
+> run.bat fd
+Usage: run.bat info|fork|memory
+
+> run.bat fd
+Usage: run.bat info|fork|memory
+
+Diagnosis:
+The mode validation had not yet been updated to allow fd.
+The script was subsequently corrected.
+
+Successful command:
+> run.bat fd
+
+OBSERVED
+
+[3/3] Building and running...
+Child read: ABC
+Parent offset: 3
+Parent read: DEF
+Connection to 127.0.0.1 closed.
+
+Experiment:
+1. Create an unnamed-after-unlink temporary file using mkstemp
+   and unlink.
+2. Write ABCDEF and seek to offset zero.
+3. Fork while the descriptor is open.
+4. Child reads three bytes and closes its descriptor.
+5. Parent waits, checks the offset, and reads the remaining data.
+
+Observations:
+- Child read ABC.
+- Parent observed offset 3.
+- Parent read DEF rather than ABC.
+- The parent's descriptor remained usable after the child's
+  close.
+- The temporary-file design does not leave a named test file
+  after successful unlink.
+
+Status: PASS (OBSERVED SHARED OFFSET AND DESCRIPTOR VALIDITY)
+
+
+================================================================
+TEST 06 - EXECUTABLE REPLACEMENT USING execlp()
+================================================================
+
+Objective:
+Demonstrate replacement of the child process's program image
+without creating another process or changing the child's PID.
+
+Command:
+> run.bat exec
+
+OBSERVED (Windows terminal)
+
+[3/3] Building and running...
+Parent PID=638, Child PID=644
+Child before exec: PID=644
+Child exit code: 0
+Connection to 127.0.0.1 closed.
+
+OBSERVED (Debian terminal during execution)
+
+$ ps -C app,sleep -o pid,ppid,stat,comm,args
+    PID    PPID STAT COMMAND         COMMAND
+    638     637 Ss+  app             ./build/app exec
+    644     638 S+   sleep           sleep 30
+
+Observations:
+- Child PID 644 existed before and after execlp.
+- Program name changed from the lab app to sleep.
+- Child PPID remained 638.
+- The replacement program exited with code 0.
+
+Status: PASS (OBSERVED)
+
+
+================================================================
+TEST 07 - EXEC FAILURE / NEGATIVE CASE
+================================================================
+
+Objective:
+Verify that an invalid executable returns from execlp, reports
+an error, exits the child with code 127 and produces a nonzero
+parent exit status.
+
+Proposed command:
+> run.bat execfail
+> echo %errorlevel%
+
+Proposed invalid pathname:
+  /nonexistent/lab08_program
+
+EXPECTED OUTPUT ONLY - NOT AN EXECUTION TRANSCRIPT
+
+Parent PID=<parent PID>, Child PID=<child PID>
+Child before exec: PID=<child PID>
+exec failed: No such file or directory
+Child exit code: 127
+Connection to 127.0.0.1 closed.
+
+1
+
+Note:
+No actual execfail output or confirmation that this separate mode
+is present in the final source was supplied. Confirm mode
+availability before attempting this test.
+
+Status: NOT VERIFIED (EXPECTED RESULT)
+
+
+================================================================
+TEST 08A - BLOCKING CHILD SYNCHRONIZATION
+================================================================
+
+Objective:
+Verify the parent waits until the child terminates using
+waitpid with options = 0.
+
+Command:
+> run.bat waitblock
+
+OBSERVED
+
+[3/3] Building and running...
+Child started
+Child finished
+Child exit code: 0
+Connection to 127.0.0.1 closed.
+
+> echo %errorlevel%
+0
+
+Observations:
+- Child started and completed.
+- Parent reported the exit code after child completion.
+- Windows automation returned exit code 0.
+
+Status: PASS (OBSERVED)
+
+
+================================================================
+TEST 08B - NON-BLOCKING CHILD SYNCHRONIZATION
+================================================================
+
+Objective:
+Verify that the parent can continue other work while observing
+the child's completion using waitpid with WNOHANG.
+
+Command:
+> run.bat waitnonblock
+
+OBSERVED
+
+[3/3] Building and running...
+Parent performing other tasks
+Child started
+Parent performing other tasks
+Parent performing other tasks
+Parent performing other tasks
+Parent performing other tasks
+Child finished
+Child exit code: 0
+Connection to 127.0.0.1 closed.
+
+> echo %errorlevel%
+0
+
+Observations:
+- A parent activity was printed before the child's first line.
+- Parent activity continued while the child was running.
+- The parent obtained the exit code once the child terminated.
+- Windows automation returned exit code 0.
+- This experiment uses periodic polling with a sleep, not
+  asynchronous event-driven notification.
+
+Status: PASS (OBSERVED)
+
+
+================================================================
+TEST 09 - ZOMBIE PROCESS AND PROCESS REAPING
+================================================================
+
+Objective:
+Observe a terminated child whose exit status has not yet been
+collected, and then retrieve its termination information.
+
+Command:
+> run.bat zombie
+
+OBSERVED (Windows terminal)
+
+[3/3] Building and running...
+Parent PID=18431, Child PID=18915
+Press Enter to reap child...Child exiting: PID=18915
+
+OBSERVED (Debian terminal)
+
+$ ps -C app -o pid,ppid,stat,comm,args
+    PID    PPID STAT COMMAND         COMMAND
+  18431   18430 Ss+  app             ./build/app zombie
+  18915   18431 Z+   app             [app] <defunct>
+
+After pressing Enter (OBSERVED):
+
+Child reaped. Exit code: 42
+Connection to 127.0.0.1 closed.
+
+Observations:
+- Child reached state Z+ before its status was collected.
+- The process was listed as defunct.
+- Parent PID 18431 remained alive.
+- After waitpid, the parent recovered exit code 42.
+- This validates the retained termination-status mechanism
+  and reaping path.
+
+A separate post-reaping ps listing was not supplied.
+
+Status: PASS (OBSERVED ZOMBIE AND REAP RESULT)
+
+
+================================================================
+TEST 10 - ORPHAN PROCESS AND REPARENTING
+================================================================
+
+Objective:
+Verify that a child continues execution after its original
+parent terminates and is assigned a new parent.
+
+Command:
+> run.bat orphan
+
+OBSERVED (Windows transcript)
+
+[3/3] Building and running...
+Original parent exiting: PID=19033
+Child PID: 19034
+Original PPID: 19033
+Original parent reaped
+New PPID: 1
+Orphan child finished
+Connection to 127.0.0.1 closed.
+
+OBSERVED (separate Debian process snapshot)
+
+$ ps -C app -o pid,ppid,stat,comm,args
+    PID    PPID STAT COMMAND         COMMAND
+  19063   19062 Ss+  app             ./build/app orphan
+  19072       1 S+   app             ./build/app orphan
+
+Note:
+The PID values in these two supplied outputs differ. They are
+recorded as separate observations, not combined into a single
+process tree.
+
+Observations:
+- The intermediate parent terminated.
+- The observer collected the intermediate parent's status.
+- The orphan reported a new PPID of 1.
+- The orphan continued and reported completion.
+- A separate process snapshot confirmed an app with PPID 1.
+- The observer did not collect the grandchild's termination
+  status after reparenting; that responsibility moved to its
+  adoptive parent.
+
+Status: PASS (OBSERVED)
+
+
+================================================================
+TEST 11 - MANUAL SIGNAL CONTROL
+================================================================
+
+Objective:
+Use shell signal commands to stop, resume and terminate a
+specific child process and inspect the process state.
+
+Test command:
+> run.bat fork
+
+Debian commands, using the actual child PID from that run:
+
+$ kill -STOP <child PID>
+$ ps -C app -o pid,ppid,stat,comm
+$ kill -CONT <child PID>
+$ ps -C app -o pid,ppid,stat,comm
+$ kill -TERM <child PID>
+
+The author reported the manual test proceeded successfully.
+No raw signal-command or ps output from this test was supplied.
+
+EXPECTED BEHAVIOR ONLY:
+- After SIGSTOP, the child is in state T (stopped).
+- After SIGCONT, the child resumes and may return to state S
+  because it waits for input.
+- After SIGTERM, the child terminates by signal.
+- The original fork mode treats signalled termination as
+  failure, so the parent is expected to exit with code 1.
+
+Status: USER-REPORTED SUCCESS; detailed output not verified
+
+
+================================================================
+TEST 12 - PROGRAMMATIC PROCESS CONTROL
+================================================================
+
+Objective:
+Use kill, waitpid and status macros to confirm child stop,
+continue and termination events without relying on manual input.
+
+Command:
+> run.bat control
+
+OBSERVED
+
+[3/3] Building and running...
+Child stopped by signal: 19
+Child resumed
+Child terminated by signal: 15
+Connection to 127.0.0.1 closed.
+
+Observed state confirmations:
+- WIFSTOPPED / WSTOPSIG: SIGSTOP (19).
+- WIFCONTINUED: resumed.
+- WIFSIGNALED / WTERMSIG: SIGTERM (15).
+
+Observations:
+The parent requested each lifecycle transition and verified its
+outcome through waitpid before requesting the next transition.
+
+Expected automation exit code: 0 (not supplied in transcript).
+
+Status: PASS (OBSERVED SIGNAL TRANSITIONS)
+
+
+================================================================
+TEST 13 - GRACEFUL SHUTDOWN USING sigaction()
+================================================================
+
+Objective:
+Replace the default SIGTERM/SIGINT termination behavior with a
+handler that requests shutdown and lets ordinary application
+code perform resource cleanup.
+
+Command:
+> run.bat signal
+
+Send a targeted signal from Debian using the actual PID
+printed by the application:
+
+$ kill -TERM <application PID>
+
+The author reported that the implementation worked.
+The exact runtime transcript was not supplied.
+
+EXPECTED OUTPUT ONLY
+
+Process PID: <application PID>
+Application working...
+Application working...
+Signal received: 15
+Performing graceful shutdown
+Connection to 127.0.0.1 closed.
+
+> echo %errorlevel%
+0
+
+Observations expected from this design:
+- sigaction installs the handler for SIGINT and SIGTERM.
+- The handler records the signal in a volatile sig_atomic_t flag.
+- The main loop observes the flag and exits.
+- Cleanup is performed in normal application execution.
+- No stream output or complex resource cleanup is performed
+  inside the asynchronous handler.
+
+Status: USER-REPORTED SUCCESS; detailed output not verified
+
+
+================================================================
+TEST 14 - EVENT-DRIVEN CHILD MONITORING WITH SIGCHLD
+================================================================
+
+Objective:
+Receive child lifecycle notification without periodic polling
+and collect the actual exit status using waitpid.
+
+Implementation:
+- Block SIGCHLD before fork using sigprocmask.
+- Restore the inherited previous signal mask in the child.
+- Parent accepts pending SIGCHLD using sigwaitinfo.
+- Use waitpid with WNOHANG after the notification.
+- Reap the child and restore the previous signal mask.
+- Child exits with a deliberately selected code of 42.
+
+Command:
+> run.bat sigchld
+> echo %errorlevel%
+
+EXPECTED OUTPUT ONLY - NOT AN EXECUTION TRANSCRIPT
+
+Parent waiting for SIGCHLD...
+Child working...
+Signal received: 17, Reported PID: <child PID>
+Child reaped. Exit code: 42
+Connection to 127.0.0.1 closed.
+
+0
+
+The author reported adding this mode to the source and chose
+to proceed to documentation. No actual execution output was
+provided.
+
+Note:
+This final expected test is documented to support a future
+runtime validation. It must not be interpreted as a measured
+PASS. The one-child design does not establish the correctness
+of a multi-child supervisor.
+
+Status: IMPLEMENTED (AUTHOR REPORT); RUNTIME NOT VERIFIED
+
+
+================================================================
+FINAL VALIDATION SUMMARY
+================================================================
+
+01. Initial Process Discovery               Completed (reported)
+02. Process Identification / procfs         PASS (observed)
+03. fork: Parent and Child Creation          PASS (observed)
+04. Private Memory Isolation                 PASS (observed)
+05. File Descriptor Inheritance              PASS (observed)
+06. exec: Executable Replacement             PASS (observed)
+07. exec Failure Case                        Not verified
+08A. Blocking Wait                           PASS (observed)
+08B. Non-blocking Wait                       PASS (observed)
+09. Zombie Reaping                           PASS (observed)
+10. Orphan Reparenting                       PASS (observed)
+11. Manual Signal Control                    Success (reported)
+12. Programmatic Signal Control              PASS (observed)
+13. Graceful Shutdown                        Success (reported)
+14. Event-driven SIGCHLD                     Added; not verified
+
+Defined cases              : 15 (including 08A and 08B)
+Observed functional passes : 10
+Initial discovery reported : 1
+Successful tests reported  : 2
+No runtime transcript      : 2 (execfail and SIGCHLD)
+
+Initial issues corrected or resolved before subsequent testing:
+- Empty main.cpp (zero-byte SCP transfer; undefined reference
+  to main).
+- run.bat mode validation did not initially allow fd.
+
+The observed results confirm the principal process management
+behaviors on the emulated ARM64 Debian target. The remaining
+expected-only cases are explicitly identified rather than
+presented as actual measurements.
+
+Lab implementation status: educational scope completed by the
+author's report, with two runtime checks outstanding.
+
+================================================================
