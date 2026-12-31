@@ -205,3 +205,21 @@ jobs:
       - name: Check HTTP Mock API
         run: |
           python3 -m py_compile labs/06_http/mock_api.py
+
+            - name: Build Lab08 Process Management application
+        run: |
+          mkdir -p build/lab08
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g \
+            labs/08_processes/main.cpp \
+            -o build/lab08/app
+
+      - name: Verify Lab08 ELF architecture
+        run: |
+          file build/lab08/app
+
+          aarch64-linux-gnu-readelf -h build/lab08/app \
+            | grep -E 'Machine:.*AArch64'    
