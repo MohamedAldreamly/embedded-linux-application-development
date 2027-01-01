@@ -206,7 +206,7 @@ jobs:
         run: |
           python3 -m py_compile labs/06_http/mock_api.py
 
-            - name: Build Lab08 Process Management application
+      - name: Build Lab08 Process Management application
         run: |
           mkdir -p build/lab08
 
@@ -222,4 +222,22 @@ jobs:
           file build/lab08/app
 
           aarch64-linux-gnu-readelf -h build/lab08/app \
-            | grep -E 'Machine:.*AArch64'    
+            | grep -E 'Machine:.*AArch64' 
+            
+      - name: Build Lab09 Multithreading application
+        run: |
+          mkdir -p build/lab09
+
+          aarch64-linux-gnu-g++ \
+            -std=c++17 \
+            -Wall -Wextra -Werror \
+            -g -pthread \
+            labs/09_multithreading/main.cpp \
+            -o build/lab09/app
+
+      - name: Verify Lab09 ELF architecture
+        run: |
+          file build/lab09/app
+
+          aarch64-linux-gnu-readelf -h build/lab09/app \
+            | grep -E 'Machine:.*AArch64'      

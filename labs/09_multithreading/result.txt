@@ -1,0 +1,794 @@
+=======================================================================
+EMBEDDED LINUX APPLICATION DEVELOPMENT
+LAB 09 — MULTITHREADING & SYNCHRONIZATION
+=======================================================================
+
+Author      : Mohamed Aldreamly
+Target      : NXP i.MX8MP EVK-class target (QEMU)
+OS          : Debian 12 (ARM64 / AArch64)
+Language    : C++17
+Host        : Windows, VS Code
+Deployment  : run.bat (SSH, SCP, native target compilation and execution)
+Lab path    : labs/09_multithreading
+Reference   : README.md
+
+EVIDENCE POLICY
+---------------
+
+OBSERVED:
+    Actual terminal output was supplied by the author during the lab.
+    Captured numeric identifiers and wait-channel names are preserved.
+    An observed successful check is not a claim that unrelated checks ran.
+
+REPORTED COMPLETED:
+    The author explicitly indicated the exercise(s) were completed,
+    including "consider them executed". Individual raw logs or exit codes
+    were not supplied. The transcript shown for these tests is an
+    EXPECTED EXAMPLE, not a recovered or verified terminal recording.
+
+EXPECTED ONLY:
+    A test procedure and expected behavior were discussed or implemented
+    as part of the learning session, but no actual result was supplied
+    and execution was not explicitly confirmed. Samples below are
+    illustrative, with placeholders instead of invented measurements.
+
+No expected-only or reported-completed test is counted as a captured pass.
+No terminal logs are invented. This file is a technical test record, not
+a certification that the final main.cpp or CI workflow was built from the
+repository revision on the board. Actual source and final CI status were
+not independently inspected. PIDs, TIDs, memory addresses, exact timing,
+thread ordering and lock-free implementation properties vary by run.
+
+=======================================================================
+TEST MATRIX
+=======================================================================
+
+ID  Experiment / mode                 Evidence status
+--  --------------------------------  --------------------------------
+01  Linux thread discovery            OBSERVED
+02  Thread creation / create          OBSERVED
+03  Kernel wait-channel inspection    OBSERVED
+04  Thread join / join                EXPECTED ONLY
+05  Thread detach / detach            EXPECTED ONLY
+06  Shared variable / shared          EXPECTED ONLY
+07  Concurrent increments / race      EXPECTED ONLY (intentional UB)
+08  Mutex protection / mutex          OBSERVED
+09  Unique lock / unique              EXPECTED ONLY
+10  Atomic counter / atomic           EXPECTED ONLY
+11  Notify one / condition            REPORTED COMPLETED
+12  Notify all / condall              REPORTED COMPLETED
+13  Timed wait / condtimeout          REPORTED COMPLETED
+14  Producer-consumer / queue         EXPECTED ONLY
+15  Intentional deadlock / deadlock   REPORTED COMPLETED
+16  Deadlock avoidance / deadlockfree REPORTED COMPLETED
+17  Graceful shutdown / SIGINT        EXPECTED ONLY
+18  Graceful shutdown / SIGTERM       EXPECTED ONLY
+
+Total test cases:                    18
+Actual captured evidence:             4
+Reported completion, logs absent:     5
+Expected-only cases:                   9
+
+Note: Linux discovery and wait-channel inspections are documented as
+independent diagnostic cases, not as additional application CLI modes.
+Memory ordering was also reviewed conceptually; no separate ordering
+mode or hardware memory-reordering measurement was established.
+
+=======================================================================
+01. LINUX THREAD DISCOVERY
+=======================================================================
+
+Status: OBSERVED — thread relationships established.
+Objective:
+    Inspect system processes and kernel threads and distinguish PID
+    (process membership), TID/LWP (individual thread), and NLWP (thread
+    count). Identify a real user-space multithreaded process.
+
+Commands:
+    ps -eLf
+    ps -eL -o pid,ppid,tid,nlwp,stat,comm
+
+ACTUAL CAPTURE — selected relevant rows from the full first command:
+
+debian@localhost:~$ ps -eLf
+
+UID          PID    PPID     LWP  C NLWP STIME TTY          TIME CMD
+root           1       0       1  6    1 19:15 ?        00:00:42 /sbin/init
+root           2       0       2  0    1 19:15 ?        00:00:00 [kthreadd]
+root          13       2      13  0    1 19:15 ?        00:00:00 [ksoftirqd/0]
+systemd+     321       1     321  0    2 19:19 ?        00:00:04 /lib/systemd/systemd-timesyncd
+systemd+     321       1     326  0    2 19:19 ?        00:00:00 /lib/systemd/systemd-timesyncd
+mosquit+     474       1     474  2    1 19:25 ?        00:00:02 /usr/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
+
+ACTUAL CAPTURE — selected relevant rows from the second command:
+
+debian@localhost:~$ ps -eL -o pid,ppid,tid,nlwp,stat,comm
+    PID    PPID     TID NLWP STAT COMMAND
+      1       0       1    1 Ss   systemd
+      2       0       2    1 S    kthreadd
+     13       2      13    1 S    ksoftirqd/0
+     20       2      20    1 S    ksoftirqd/1
+     25       2      25    1 P    ksoftirqd/2
+     30       2      30    1 P    ksoftirqd/3
+    321       1     321    2 Ssl  systemd-timesyn
+    321       1     326    2 Ssl  sd-resolve
+    474       1     474    1 Ss   mosquitto
+
+Interpretation:
+    Process 321 (systemd-timesyncd) contains two threads:
+        Main TID 321, additional TID 326 (sd-resolve).
+    Both have PID 321 and PPID 1. They are members of one process, not
+    a parent-child pair of processes. NLWP=2 includes the main thread.
+    Kernel workers such as ksoftirqd are kernel tasks; their PPID=2
+    reflects the kernel thread manager, not a C++ application's thread
+    group. The observed Mosquitto broker happened to have one thread
+    at this instant; this is not a general claim about all MQTT clients.
+
+Additional suggested checks (EXPECTED ONLY for these commands):
+    ls /proc/321/task/
+    cat /proc/321/task/326/status
+    ps -L -p 321 -o pid,ppid,tid,nlwp,stat,comm
+
+For the same live process, the task directory would contain 321 and 326.
+The exact process may have restarted; update the numbers before use.
+No output for these extra commands was supplied.
+
+=======================================================================
+02. THREAD CREATION
+=======================================================================
+
+Status: OBSERVED — one process, two kernel thread IDs.
+Mode: create
+
+Objective:
+    Create a C++ worker, pause it for 30 seconds, and show that a main
+    thread waiting for the worker and that worker belong to one process.
+
+Host:
+    run.bat create
+
+Target, while the program is running:
+    ps -L -C app -o pid,ppid,tid,nlwp,stat,comm
+
+ACTUAL CAPTURE:
+
+debian@localhost:~$ ps -L -C app -o pid,ppid,tid,nlwp,stat,comm
+    PID    PPID     TID NLWP STAT COMMAND
+    608     607     608    2 Ssl+ app
+    608     607     614    2 Ssl+ app
+
+Observed:
+    Process ID     : 608
+    Parent PID     : 607
+    Main TID       : 608
+    Worker TID     : 614
+    Thread count   : 2
+
+Interpretation:
+    Same PID/PPID, distinct TIDs, NLWP=2. Both threads were sleeping.
+    The main thread is the group leader. The worker is not a child
+    process created using fork().
+
+Host-side PID printout, final completion message and exit code were not
+included in this capture. The observed ps output is sufficient to
+confirm the thread creation and group membership checkpoint.
+
+=======================================================================
+03. KERNEL WAIT-CHANNEL INSPECTION
+=======================================================================
+
+Status: OBSERVED — actual blocking locations inspected.
+Related mode: create (a new execution)
+
+Objective:
+    Verify that join and sleep_for can block threads rather than keep
+    them continuously running on a CPU.
+
+Target:
+    ps -L -C app -o pid,tid,stat,wchan:32,comm
+
+ACTUAL CAPTURE:
+
+debian@localhost:~$ ps -L -C app -o pid,tid,stat,wchan:32,comm
+
+    PID     TID STAT WCHAN                            COMMAND
+    645     645 Ssl+ futex_wait_queue                 app
+    645     652 Ssl+ hrtimer_nanosleep                app
+debian@localhost:~$
+
+Interpretation:
+    TID 645 (main): futex_wait_queue is consistent with join waiting.
+    TID 652 (worker): hrtimer_nanosleep is consistent with sleep_for.
+    Both were in interruptible sleep.
+    These IDs differ from Test 02 because this was a later run.
+    The wait channel is a kernel snapshot; implementation details and
+    access permissions can affect exact names. It does not measure CPU
+    utilization or hard-real-time latency.
+
+=======================================================================
+04. JOIN AFTER WORKER COMPLETION
+=======================================================================
+
+Status: EXPECTED ONLY — implementation and behavior reviewed.
+Mode: join
+
+Objective:
+    Distinguish completion of a worker from ending the association of
+    the std::thread object. joinable() is not a running-state query.
+
+Host:
+    run.bat join
+
+Procedure:
+    1. Wait for the five-second worker to print "Worker finished".
+    2. Before pressing Enter, inspect:
+         ps -L -C app -o pid,tid,nlwp,stat,comm
+       The completed worker should no longer appear as a live kernel
+       thread; main remains waiting for input.
+    3. Press Enter so main checks joinable(), joins, and checks again.
+
+EXPECTED EXAMPLE (not an observed log):
+    Worker started
+    Press Enter to join...
+    Worker finished
+    [Press Enter]
+    Before join: true
+    After join: false
+
+Acceptance:
+    Worker completion alone leaves the handle joinable.
+    Successful join returns after completion, removes the association,
+    and synchronizes completion with the joining thread.
+    Exit status expected: 0.
+    No actual stdout, post-completion ps snapshot or exit status supplied.
+
+=======================================================================
+05. DETACHED WORKER AND OBJECT LIFETIME
+=======================================================================
+
+Status: EXPECTED ONLY — implementation and behavior reviewed.
+Mode: detach
+
+Objective:
+    Prove that destroying a detached std::thread object does not stop
+    a still-running worker.
+
+Host:
+    run.bat detach
+
+Procedure:
+    1. Worker is created inside an inner scope.
+    2. detach() is called; joinable() becomes false.
+    3. Scope ends and destructor runs.
+    4. Keep the process alive with std::cin.get().
+    5. Wait for completion, then press Enter.
+
+EXPECTED EXAMPLE (one possible log ordering):
+    Joinable: false
+    Thread object destroyed
+    Press Enter to exit...
+    Worker started
+    Worker finished
+    [Press Enter]
+
+Diagnostic:
+    ps -L -C app -o pid,tid,nlwp,stat,comm
+
+Expected before worker finishes: two threads.
+Expected after worker finishes, while main waits: one thread.
+The worker may print its start message earlier or later depending on
+scheduling. Exit status expected: 0.
+
+Interpretation:
+    detach() removes the ownership association immediately.
+    The worker still belongs to the same process. It is not independent
+    of the process lifetime; pressing Enter too early can end the
+    process before the detached worker completes. This is intentional
+    demonstration code, not a shutdown strategy.
+    No capture supplied.
+
+=======================================================================
+06. SHARED MEMORY AND REFERENCE PASSING
+=======================================================================
+
+Status: EXPECTED ONLY — source example and behavior reviewed.
+Mode: shared
+
+Objective:
+    Show that a worker can update a variable allocated on the main
+    thread's stack when passed by reference and that join establishes
+    the completion ordering before main reads the result.
+
+Host:
+    run.bat shared
+
+EXPECTED EXAMPLE (address is an explicit placeholder):
+    Before: value=100, Address=<shared-address>
+    Worker: value=200, Address=<shared-address>
+    After:  value=200, Address=<shared-address>
+
+Acceptance:
+    Same actual address in all three lines.
+    Main reads 200 after join; no concurrent unsynchronized read.
+    Exit status expected: 0.
+
+Comparison:
+    In the previous process lab after fork, changing a normal variable
+    in the child did not change the parent's private copy even when
+    their printed virtual addresses matched. Here both threads refer
+    to one object in one address space.
+    No actual address, stdout or exit status supplied.
+
+=======================================================================
+07. UNSYNCHRONIZED COUNTER / DATA RACE
+=======================================================================
+
+Status: EXPECTED ONLY — intentionally unsafe educational mode.
+Mode: race
+
+Objective:
+    Demonstrate why joining workers after their work does not serialize
+    conflicting accesses made by the workers during execution.
+
+Host:
+    run.bat race
+
+Each of two workers attempts 1,000,000 ordinary increments on the same
+non-atomic int without a mutex.
+
+EXPECTED OUTPUT STRUCTURE (not a measurement):
+    Expected: 2000000
+    Actual:   <non-guaranteed value>
+
+Interpretation:
+    The arithmetic target is 2,000,000. Lost updates are one possible
+    observed symptom, but the C++ data race is undefined behavior.
+    No numerical outcome, termination behavior or exit code is
+    guaranteed. A result equal to the target does not establish safety.
+    Repeat runs only for illustration; never use this mode as a normal
+    correctness check or production code. The shown application code
+    returns zero on its usual completion path even if the count differs;
+    that is not a correctness pass.
+    No actual unsafe-counter result supplied.
+
+=======================================================================
+08. MUTEX-PROTECTED SHARED COUNTER
+=======================================================================
+
+Status: OBSERVED — numeric target matched in the captured run.
+Mode: mutex
+
+Objective:
+    Protect every counter increment with the same mutex using
+    std::lock_guard and join both workers before reading the result.
+
+Host:
+    run.bat mutex
+
+ACTUAL CAPTURE (SSH authentication prompt omitted; no credentials retained):
+
+Expected: 2000000
+Actual:   2000000
+Connection to 127.0.0.1 closed.
+
+Observed:
+    Expected count = 2,000,000
+    Actual count   = 2,000,000
+    Count check    = MATCH
+
+Interpretation:
+    The actual output confirms the intended count for this run.
+    The shared mutex serializes each protected increment; RAII releases
+    it at the end of the loop body. Main reads only after both joins.
+    The supplied implementation returns 0 when the count matches;
+    no independent Windows echo of the exit status was supplied.
+    No timing or performance comparison was measured.
+
+=======================================================================
+09. UNIQUE_LOCK / BLOCKING AND NONBLOCKING ACQUISITION
+=======================================================================
+
+Status: EXPECTED ONLY — APIs and experiment reviewed.
+Mode: unique
+
+Objective:
+    Demonstrate defer_lock, try_lock(), lock(), explicit unlock()
+    and automatic release when the owning wrapper leaves scope.
+
+Host:
+    run.bat unique
+
+Procedure:
+    Main owns the shared mutex before creating the worker.
+    Wait until worker reports a busy mutex and is waiting, then press
+    Enter. Observe it acquire after main unlocks.
+
+EXPECTED EXAMPLE (possible line ordering):
+    Main: Mutex acquired
+    Press Enter to release mutex...
+    Worker: Mutex busy
+    Worker: Waiting for mutex...
+    [Press Enter]
+    Worker: Mutex acquired
+
+Target observation:
+    ps -L -C app -o pid,tid,stat,wchan:32,comm
+
+Acceptance:
+    try_lock fails without waiting while main holds mutex.
+    lock permits blocking until worker acquires the mutex.
+    Main unlocks, worker completes and join returns.
+    Exit status expected: 0.
+    If Enter is pressed earlier, the initial attempt may succeed instead;
+    hold main at the prompt to exercise the intended blocked path.
+    No actual output or wait-channel snapshot supplied.
+
+=======================================================================
+10. ATOMIC COUNTER
+=======================================================================
+
+Status: EXPECTED ONLY — implementation and memory ordering reviewed.
+Mode: atomic
+
+Objective:
+    Use atomic read-modify-write operations for concurrent increments
+    without an explicit application-managed mutex.
+
+Host:
+    run.bat atomic
+
+EXPECTED EXAMPLE:
+    Expected: 2000000
+    Actual:   2000000
+    Lock-free: <true or false as actually measured on the target>
+
+Acceptance:
+    Both workers perform one million fetch_add(1) operations. The final
+    load after joins returns 2,000,000. Exit status expected: 0.
+    Record the actual is_lock_free() result; neither result alone is
+    guaranteed by C++ for all platforms/types. No target value supplied.
+
+Related conceptual review:
+    - fetch_add returns previous value and is a single atomic RMW.
+    - load followed by store is not an atomic compound increment.
+    - The default memory order is seq_cst.
+    - relaxed is appropriate for an independent counter read after join.
+    - release/acquire can publish ordinary data with correct ordering.
+    - One-shot publication was explained, not run as a separate mode.
+    No observed atomic counter stdout or exit status supplied.
+
+=======================================================================
+11. CONDITION VARIABLE / NOTIFY ONE
+=======================================================================
+
+Status: REPORTED COMPLETED — author indicated the three condition-variable
+        exercises were to be considered executed; raw logs not supplied.
+Mode: condition
+
+Objective:
+    Wake one blocked thread after publishing a temperature and changing
+    the protected readiness predicate.
+
+Host:
+    run.bat condition
+
+Before Enter:
+    ps -L -C app -o pid,tid,nlwp,stat,wchan:32,comm
+
+EXPECTED EXAMPLE (not a captured transcript):
+    Worker 1: Waiting...
+    Press Enter to publish data...
+    [Press Enter]
+    Worker 1: Temperature = 28
+
+Acceptance:
+    Initially ready=false, worker waits with mutex released.
+    Main acquires mutex, writes 28, sets ready=true, releases mutex.
+    notify_one wakes a waiter, which reacquires mutex, verifies ready
+    and reads the value safely. Main joins successfully.
+    Expect two live threads during wait; wait channel is typically
+    futex-related for the worker on Linux.
+    Exit status expected: 0.
+    Reported completion is not an independent proof of these outputs.
+
+=======================================================================
+12. CONDITION VARIABLE / NOTIFY ALL
+=======================================================================
+
+Status: REPORTED COMPLETED — no raw output.
+Mode: condall
+
+Objective:
+    Wake both waiting workers with a single notification after updating
+    their common protected predicate.
+
+Host:
+    run.bat condall
+
+EXPECTED EXAMPLE:
+    Worker 1: Waiting...
+    Worker 2: Waiting...
+    Press Enter to notify all...
+    [Press Enter]
+    Worker 1: Temperature = 30
+    Worker 2: Temperature = 30
+
+Acceptance:
+    Main plus two workers; expected NLWP=3 while both wait.
+    Main publishes temperature=30 and ready=true. notify_all enables
+    both workers to resume, reacquire the mutex in turn, and copy 30.
+    Worker output order is not fixed; both must complete.
+    Exit status expected: 0.
+    No captured thread IDs, output or exit code.
+
+=======================================================================
+13. CONDITION VARIABLE / TIMED WAIT
+=======================================================================
+
+Status: REPORTED COMPLETED — no raw output.
+Mode: condtimeout
+
+Objective:
+    Verify that the predicate overload of wait_for returns false when
+    the specified interval expires without a ready state.
+
+Host:
+    run.bat condtimeout
+
+EXPECTED EXAMPLE:
+    Waiting for data (5 seconds)...
+    Timeout: No data received
+
+Acceptance:
+    No publisher exists. Predicate remains false. The timed wait
+    releases and later reacquires the mutex and returns false after
+    its five-second timeout (subject to scheduling and reacquisition).
+    Expected timeout is success for this mode; exit status expected 0.
+    No duration measurement, stdout or exit status supplied.
+
+=======================================================================
+14. PRODUCER–CONSUMER QUEUE
+=======================================================================
+
+Status: EXPECTED ONLY — architecture and implementation understood;
+        execution not explicitly confirmed by a captured run or result.
+Mode: queue
+
+Objective:
+    Transfer five samples from a producer to a consumer through a
+    synchronized FIFO queue and end both workers without a busy loop.
+
+Host:
+    run.bat queue
+
+EXPECTED EXAMPLE (one valid log ordering):
+    Producer: 26
+    Consumer: 26
+    Producer: 27
+    Consumer: 27
+    Producer: 28
+    Consumer: 28
+    Producer: 29
+    Consumer: 29
+    Producer: 30
+    Consumer: 30
+    Consumer finished
+    All threads finished
+
+Acceptance:
+    Consumed sequence: 26, 27, 28, 29, 30.
+    Each produced sample consumed once, in order.
+    Consumer waits when queue empty and producer active.
+    After finished=true and final notification, consumer drains any
+    remaining samples before exiting. Main joins producer and consumer.
+    Individual producer and consumer log lines may interleave; their
+    relative print order is not the correctness criterion.
+    Exit status expected: 0.
+    No actual queue trace supplied. Queue is unbounded in the demo.
+
+=======================================================================
+15. INTENTIONAL DEADLOCK AND BOUNDED TIMEOUT
+=======================================================================
+
+Status: REPORTED COMPLETED — author said "done" after the paired
+        deadlock/deadlockfree implementation instructions; individual
+        terminal output was not supplied.
+Mode: deadlock
+
+Objective:
+    Show circular waiting when two workers lock the same two mutexes
+    in opposite order. A rendezvous counter ensures both first locks
+    are held before each tries to acquire the second.
+
+Host:
+    run.bat deadlock
+
+Required remote execution wrapper (configured in run.bat):
+    timeout --kill-after=2s 20s ./build/app deadlock
+
+IMPORTANT:
+    This is an intentionally blocked program. Do not run it without
+    the timeout or another controlled termination mechanism.
+
+EXPECTED EXAMPLE (not observed):
+    Worker 1: First mutex acquired
+    Worker 2: First mutex acquired
+    Worker 1: Waiting for second mutex
+    Worker 2: Waiting for second mutex
+    [Application remains blocked until timeout]
+
+Target, during the blocked interval:
+    ps -L -C app -o pid,tid,stat,wchan:32,comm
+
+Expected diagnostic shape (illustrative placeholders):
+    PID         TID         STAT  WCHAN
+    <pid>       <main_tid>  S...  <join-related wait>
+    <pid>       <worker1>   S...  <mutex-related wait>
+    <pid>       <worker2>   S...  <mutex-related wait>
+
+Expected:
+    Main waits in join. Each worker holds one lock and waits for the
+    other lock. The process cannot finish by itself. No "Both mutexes
+    acquired" or normal completion message should appear.
+    GNU timeout normally returns 124 when the command times out
+    (without --preserve-status); forced SIGKILL can give a different
+    exit status, commonly 137. The expected external timeout is the
+    diagnostic result, not a successful application exit.
+    No actual thread snapshot or timeout code supplied.
+
+=======================================================================
+16. DEADLOCK AVOIDANCE WITH SCOPED_LOCK
+=======================================================================
+
+Status: REPORTED COMPLETED — paired experiment, raw logs absent.
+Mode: deadlockfree
+
+Objective:
+    Use C++17 scoped_lock to acquire the same pair of mutexes jointly.
+    Both workers still receive the mutexes in opposite argument order,
+    but use the deadlock-avoiding multi-lock acquisition operation.
+
+Host:
+    run.bat deadlockfree
+
+EXPECTED EXAMPLE (either worker may acquire first):
+    Worker 1: Both mutexes acquired
+    Worker 1: Releasing mutexes
+    Worker 2: Both mutexes acquired
+    Worker 2: Releasing mutexes
+    All workers finished
+
+Acceptance:
+    One worker owns both locks during its critical section.
+    Both workers complete and the main thread joins them.
+    No indefinite circular wait; exit status expected 0.
+    scoped_lock releases its owned mutexes at end of scope.
+    It does not prevent every unrelated deadlock pattern in a larger
+    application. No actual output or exit code supplied.
+
+=======================================================================
+17. GRACEFUL THREAD SHUTDOWN / SIGINT
+=======================================================================
+
+Status: EXPECTED ONLY — design and API walkthrough completed;
+        no actual shutdown run or exit status provided.
+Mode: shutdown
+
+Objective:
+    Coordinate periodic Sensor and Network workers, accept SIGINT
+    synchronously and stop all workers cooperatively.
+
+Host:
+    run.bat shutdown
+
+Procedure:
+    Allow workers to print several cycles, then press Ctrl+C in the
+    interactive SSH session. Check the batch exit status afterwards:
+        echo %errorlevel%
+
+EXPECTED EXAMPLE (PID is a placeholder; interleaving may differ):
+    PID: <app-pid>
+    Waiting for SIGINT or SIGTERM...
+    Sensor: Working...
+    Sensor: Working...
+    Network: Working...
+    [Ctrl+C]
+    Received signal: 2
+    Sensor: Stopped
+    Network: Stopped
+    Graceful shutdown completed
+
+Expected Windows exit status:
+    0
+
+Acceptance:
+    SIGINT was blocked in main before worker creation.
+    Both workers inherited the block.
+    Main accepted the signal using sigwait rather than taking the
+    default asynchronous termination action.
+    Main set stop=true while holding the mutex and notified all waiters.
+    Workers returned from waits, completed any in-flight simulated
+    work, then exited. Main joined every successfully created worker.
+    Shared state outlived the workers and was cleaned up safely.
+    Do not demand exact arrival order or timing of printed lines.
+    This expected transcript is not a captured board result.
+
+=======================================================================
+18. GRACEFUL THREAD SHUTDOWN / SIGTERM
+=======================================================================
+
+Status: EXPECTED ONLY — test procedure prepared.
+Mode: shutdown
+
+Objective:
+    Verify the same shutdown protocol with an explicit process-directed
+    signal from a separate terminal, not just keyboard interruption.
+
+Host:
+    run.bat shutdown
+
+Target (second terminal):
+    ps -C app -o pid,args
+    kill -TERM PID
+
+Replace PID with the actual number of the app shutdown instance.
+Do not send the signal to an unrelated process.
+
+EXPECTED EXAMPLE:
+    PID: <app-pid>
+    Waiting for SIGINT or SIGTERM...
+    Sensor: Working...
+    Network: Working...
+    [SIGTERM sent from second terminal]
+    Received signal: 15
+    Sensor: Stopped
+    Network: Stopped
+    Graceful shutdown completed
+
+Expected:
+    Both workers stop and all joins complete.
+    echo %errorlevel% on Windows reports 0.
+    A later target ps check shows the specific app instance has exited.
+    No actual SIGTERM capture, post-exit process check or exit code
+    supplied.
+
+=======================================================================
+SUMMARY AND NEXT VERIFICATION STEPS
+=======================================================================
+
+Captured checkpoints:
+    - Real system multithreaded process: PID 321, TIDs 321 and 326.
+    - Lab-created group: PID 608, TIDs 608 and 614, NLWP=2.
+    - Kernel waiting inspection: PID 645, main TID 645 in
+      futex_wait_queue, worker TID 652 in hrtimer_nanosleep.
+    - Mutex expected and actual counter both 2,000,000.
+
+Reported completion without captured logs:
+    condition, condall, condtimeout, deadlock, deadlockfree.
+
+Remaining captured-evidence gaps:
+    Full output for join/detach/shared/race/unique/atomic/queue;
+    actual per-mode traces for the reported tests;
+    SIGINT/SIGTERM shutdown traces and exit codes;
+    final ARM64 CI build / ELF verification.
+
+Engineering checks for a later revision:
+    - Confirm the actual main.cpp dispatcher accepts every listed mode.
+    - Confirm run.bat uses -pthread and bounds the deadlock mode.
+    - Re-run safe modes and store their stdout, commands and exit codes.
+    - Check atomic lock-free result on the real target.
+    - Exercise queue ordering and no leftover workers after shutdown.
+    - Keep race intentionally isolated; never treat its output as a
+      guaranteed result. Never run deadlock without an external limit.
+    - Add ARM64 cross-build and ELF architecture verification to CI.
+      CI build success must be recorded only after it is observed.
+
+Lab learning coverage: completed.
+Runtime validation: partial, with remaining expected/reported checks
+explicitly identified above.
+
+Next lab: 10 — Interprocess Communication (IPC).
+
+=======================================================================
+END OF RECORD
+=======================================================================
