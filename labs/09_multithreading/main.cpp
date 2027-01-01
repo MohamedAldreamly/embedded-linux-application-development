@@ -694,10 +694,14 @@ int main(int argc, char* argv[])
         return run_deadlock_free();
     }
 
+    if (argc == 2 && std::string(argv[1]) == "unique") {
+        return run_unique_lock();
+    } 
+
     if (argc == 2 && std::string(argv[1]) == "shutdown") {
         return run_shutdown();
     }
 
-    std::cerr << "Usage: " << argv[0] << " create|join|detach|shared|race|mutex|atomic|condition|condition_all|condition_timeout|queue|deadlock|deadlock_free\n";
+    std::cerr << "Usage: " << argv[0] << " create|join|detach|shared|race|mutex|atomic|condition|condition_all|condition_timeout|queue|deadlock|deadlock_free|unique\n";
     return 1;
 }

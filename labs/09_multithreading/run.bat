@@ -4,8 +4,8 @@ cd /d "%~dp0"
 
 set "MODE=%~1"
 
-if not "%MODE%"=="create" if not "%MODE%"=="join" if not "%MODE%"=="detach" if not "%MODE%"=="shared" if not "%MODE%"=="race" if not "%MODE%"=="mutex" if not "%MODE%"=="atomic" if not "%MODE%"=="condition" if not "%MODE%"=="condition_all" if not "%MODE%"=="condition_timeout" if not "%MODE%"=="queue" if not "%MODE%"=="deadlock" if not "%MODE%"=="deadlock_free" if not "%MODE%"=="shutdown" (
-    echo Usage: run.bat create|join|detach|shared|race|mutex|atomic|condition|condition_all|condition_timeout|queue|deadlock|deadlock_free|shutdown
+if not "%MODE%"=="create" if not "%MODE%"=="join" if not "%MODE%"=="detach" if not "%MODE%"=="shared" if not "%MODE%"=="race" if not "%MODE%"=="mutex" if not "%MODE%"=="atomic" if not "%MODE%"=="condition" if not "%MODE%"=="condition_all" if not "%MODE%"=="condition_timeout" if not "%MODE%"=="queue" if not "%MODE%"=="deadlock" if not "%MODE%"=="deadlock_free" if not "%MODE%"=="shutdown" if not "%MODE%"=="unique" (
+    echo Usage: run.bat create|join|detach|shared|race|mutex|atomic|condition|condition_all|condition_timeout|queue|deadlock|deadlock_free|shutdown|unique
     exit /b 1
 )
 
