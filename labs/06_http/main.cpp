@@ -2,10 +2,9 @@
 #include <string>
 #include <curl/curl.h>
 
-// constexpr const char* URL =
-//     "http://127.0.0.1:8080/status";
 constexpr const char* URL =
-    "http://127.0.0.1:8080/invalid";
+    "http://127.0.0.1:8080/status";
+
     
 size_t write_callback(char* data, size_t size,
                       size_t nmemb, void* userdata)

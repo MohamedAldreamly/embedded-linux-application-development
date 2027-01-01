@@ -4,8 +4,8 @@ cd /d "%~dp0"
 
 set "MODE=%~1"
 
-if not "%MODE%"=="info" if not "%MODE%"=="fork" if not "%MODE%"=="memory" if not "%MODE%"=="fd" if not "%MODE%"=="exec" if not "%MODE%"=="execfail" if not "%MODE%"=="waitblock" if not "%MODE%"=="waitnonblock" if not "%MODE%"=="zombie" if not "%MODE%"=="orphan" if not "%MODE%"=="control" if not "%MODE%"=="signal" if not "%MODE%"=="sigchld" (
-    echo Usage: run.bat info^|fork^|memory^|fd^|exec^|execfail^|waitblock^|waitnonblock^|zombie^|orphan^|control^|signal^|sigchld
+if not "%MODE%"=="info" if not "%MODE%"=="fork" if not "%MODE%"=="memory" if not "%MODE%"=="fd" if not "%MODE%"=="exec" if not "%MODE%"=="execfail" if not "%MODE%"=="waitblock" if not "%MODE%"=="waitnonblock" if not "%MODE%"=="zombie" if not "%MODE%"=="orphan" if not "%MODE%"=="control" if not "%MODE%"=="signal" if not "%MODE%"=="sigchld" if not "%MODE%"=="unique" (
+    echo Usage: run.bat info^|fork^|memory^|fd^|exec^|execfail^|waitblock^|waitnonblock^|zombie^|orphan^|control^|signal^|sigchld^|unique
     exit /b 1
 )
 

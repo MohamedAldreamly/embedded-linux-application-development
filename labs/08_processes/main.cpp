@@ -737,6 +737,10 @@ int main(int argc, char* argv[])
         return run_sigchld();
     }
 
+    if (mode == "unique"){
+        return run_unique_lock();
+    } 
+
     std::cerr << "Invalid mode\n";
     return EXIT_FAILURE;
 }
