@@ -551,13 +551,6 @@ void handle_stop(int signum)
     stop_signal = signum;
 }
 
-volatile sig_atomic_t stop_signal = 0;
-
-void handle_stop(int signum)
-{
-    stop_signal = signum;
-}
-
 int run_signal()
 {
     struct sigaction action{};
